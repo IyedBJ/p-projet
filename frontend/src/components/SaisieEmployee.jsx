@@ -12,7 +12,8 @@ import {
   Receipt,
   X,
   TrendingUp,
-  TrendingDown
+  TrendingDown,
+  Loader2
 } from 'lucide-react';
 import toast, { Toaster } from 'react-hot-toast';
 
@@ -25,8 +26,18 @@ export function SaisieEmployee() {
   const [projects, setProjects] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
+  const [startDate, setStartDate] = useState(null);
+  const [endDate, setEndDate] = useState(null);
+  
+  // Nouveaux états de chargement
+  const [isDolibarrLoading, setIsDolibarrLoading] = useState(false);
+  const [isPayslipLoading, setIsPayslipLoading] = useState(false);
+  const [isExpensesLoading, setIsExpensesLoading] = useState(false);
+  const [isKmsLoading, setIsKmsLoading] = useState(false);
+  
   const [selectedMonth, setSelectedMonth] = useState('');
   const [invoices, setInvoices] = useState([]);
+  const [filteredInvoices, setFilteredInvoices] = useState([]);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState('');
 
   
@@ -75,7 +86,6 @@ export function SaisieEmployee() {
 
   const monthOptions = generateMonthOptions();
 
-  // Fetch projects from backend
   useEffect(() => {
     const fetchProjects = async () => {
       try {
@@ -91,6 +101,105 @@ export function SaisieEmployee() {
     fetchProjects();
   }, []);
 
+  useEffect(() => {
+    const fetchInvoices = async () => {
+      try {
+        const res = await fetch("http://localhost:7000/api/invoices");
+        const allInvoices = await res.json();
+        if (Array.isArray(allInvoices)) {
+          setInvoices(allInvoices);
+          setFilteredInvoices(allInvoices);
+        }
+      } catch (error) {
+        console.error("Erreur invoices:", error);
+      }
+    };
+    fetchInvoices();
+  }, []);
+
+  useEffect(() => {
+    const filterInvoices = () => {
+      if (!invoices.length) {
+        setFilteredInvoices([]);
+        return;
+      }
+
+      const project = projects.find((p) => String(p.id) === String(selectedProjectId));
+      if (!project) {
+        setFilteredInvoices([]);
+        setSelectedInvoiceId('');
+        return;
+      }
+
+      const projectClientId = project.clientDolibarrId ? String(project.clientDolibarrId).trim() : null;
+      const projectClientName = project.clientName ? String(project.clientName).trim().toLowerCase() : null;
+      const projectTjm = project.tjm ? Number(project.tjm) : null;
+
+      console.log(`[Projet sélectionné] ${project.title} | Client: ${project.clientName} | TJM: ${projectTjm} €`);
+
+      const filtered = invoices.filter((inv) => {
+        const invClientId = inv.client_id !== undefined && inv.client_id !== null ? String(inv.client_id).trim() : '';
+        const invClientName = inv.client_name ? String(inv.client_name).trim().toLowerCase() : '';
+        
+        // Match Client/Project
+        const clientMatch = (projectClientId && invClientId === projectClientId) ||
+          (projectClientName && invClientName === projectClientName);
+        
+        if (!clientMatch) return false;
+
+        // Match TJM : comparer avec toutes les lignes de la facture (tolérance ±1€)
+        if (projectTjm && projectTjm > 0) {
+          if (!inv.lines || inv.lines.length === 0) {
+             console.log(`[Filtre TJM] Exclusion ${inv.ref} : aucune ligne de détail trouvée.`);
+             return false; // Pas de lignes pour vérifier le TJM
+          }
+          
+          const hasMatchingLine = inv.lines.some(line => {
+            const lineTjm = parseFloat(line.subprice || line.price || 0);
+            return lineTjm > 0 && Math.abs(lineTjm - projectTjm) <= 1;
+          });
+
+          if (!hasMatchingLine) {
+            const lineTjms = inv.lines.filter(l=>parseFloat(l.subprice || l.price || 0)>0).map(l => parseFloat(l.subprice || l.price || 0)).join('€, ') + '€';
+            console.log(`[Filtre TJM] Exclusion ${inv.ref} : P.U. HT constatés (${lineTjms}) ne correspondent pas au TJM projet (${projectTjm}€)`);
+            return false;
+          }
+        }
+
+        // Match Date Range
+        if (startDate || endDate) {
+          if (!inv.date) return false;
+          const invDate = typeof inv.date === 'number' ? new Date(inv.date * 1000) : new Date(inv.date);
+          if (isNaN(invDate.getTime())) return false;
+          if (startDate && invDate < startDate) return false;
+          if (endDate && invDate > endDate) return false;
+        }
+
+        return true;
+      });
+
+      setFilteredInvoices(filtered);
+
+      if (selectedInvoiceId && !filtered.some((inv) => inv.id === selectedInvoiceId || String(inv.id) === String(selectedInvoiceId))) {
+        setSelectedInvoiceId('');
+      }
+    };
+
+    filterInvoices();
+  }, [invoices, projects, selectedProjectId, startDate, endDate, selectedInvoiceId]);
+
+  // Auto-select project when employee is selected
+  useEffect(() => {
+    if (selectedEmployeeId) {
+      const empProjects = projects.filter(p => String(p.employeeId) === String(selectedEmployeeId));
+      if (empProjects.length === 1) {
+        const newProjId = empProjects[0].id;
+        if (String(selectedProjectId) !== String(newProjId)) {
+          setSelectedProjectId(newProjId);
+        }
+      }
+    }
+  }, [selectedEmployeeId, projects, selectedProjectId]);
 
   useEffect(() => {
     // Reset import states when selection changes
@@ -140,18 +249,22 @@ export function SaisieEmployee() {
 
  
   const handleDolibarrSync = async () => {
-    if (!selectedEmployeeId || !selectedMonth) {
-      toast.error('Veuillez sélectionner un salarié et un mois');
+    console.log('[Sync Dolibarr] Déclenchement', { selectedEmployeeId, selectedProjectId, selectedInvoiceId, selectedMonth });
+
+    if (!selectedProjectId) {
+      toast.error('Veuillez sélectionner un projet');
       return;
     }
 
     if (!selectedInvoiceId) {
-      toast.error('Veuillez sélectionner une facture');
+      toast.error('Veuillez sélectionner une facture Dolibarr');
       return;
     }
 
+    setIsDolibarrLoading(true);
     const toastId = toast.loading('Récupération des données depuis Dolibarr...');
     try {
+      console.log(`[Sync Dolibarr] Appel API: /api/invoices/${selectedInvoiceId}`);
       const res = await fetch(`http://localhost:7000/api/invoices/${selectedInvoiceId}`);
       if (!res.ok) throw new Error('Erreur lors de la récupération de la facture');
       
@@ -170,6 +283,8 @@ export function SaisieEmployee() {
     } catch (error) {
       console.error("Sync error:", error);
       toast.error('Échec de la synchronisation Dolibarr', { id: toastId });
+    } finally {
+      setIsDolibarrLoading(false);
     }
   };
 
@@ -183,6 +298,7 @@ export function SaisieEmployee() {
       return;
     }
 
+    setIsPayslipLoading(true);
     const toastId = toast.loading('Extraction des données de la fiche de paie...');
     try {
       const formData = new FormData();
@@ -234,6 +350,9 @@ export function SaisieEmployee() {
     } catch (error) {
       console.error("Upload error:", error);
       toast.error('Échec de l\'extraction des données', { id: toastId });
+    } finally {
+      setIsPayslipLoading(false);
+      e.target.value = ''; // Reset input to allow re-upload
     }
   };
 
@@ -241,6 +360,7 @@ export function SaisieEmployee() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setIsExpensesLoading(true);
     const toastId = toast.loading('Extraction des frais...');
     try {
       const formData = new FormData();
@@ -275,6 +395,9 @@ export function SaisieEmployee() {
     } catch (error) {
       console.error("Upload error:", error);
       toast.error('Échec de l\'extraction des frais', { id: toastId });
+    } finally {
+      setIsExpensesLoading(false);
+      e.target.value = ''; // Reset input
     }
   };
 
@@ -282,6 +405,7 @@ export function SaisieEmployee() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setIsKmsLoading(true);
     const toastId = toast.loading('Extraction des frais kilométriques...');
     try {
       const formData = new FormData();
@@ -316,6 +440,9 @@ export function SaisieEmployee() {
     } catch (error) {
       console.error("Upload error:", error);
       toast.error('Échec de l\'extraction des frais kilométriques', { id: toastId });
+    } finally {
+      setIsKmsLoading(false);
+      e.target.value = ''; // Reset input
     }
   };
 
@@ -406,6 +533,33 @@ export function SaisieEmployee() {
     }).format(value);
   };
 
+  const MONTHS = [
+    { value: "01", label: "Janvier" }, { value: "02", label: "Février" },
+    { value: "03", label: "Mars" }, { value: "04", label: "Avril" },
+    { value: "05", label: "Mai" }, { value: "06", label: "Juin" },
+    { value: "07", label: "Juillet" }, { value: "08", label: "Août" },
+    { value: "09", label: "Septembre" }, { value: "10", label: "Octobre" },
+    { value: "11", label: "Novembre" }, { value: "12", label: "Décembre" }
+  ];
+  
+  const currentYear = new Date().getFullYear();
+  const YEARS = Array.from({ length: 5 }, (_, i) => currentYear - i); // [2026, 2025, 2024, 2023, 2022]
+
+  // --- LOGIQUE POUR LE POINTAGE ---
+  const currentPointageMonth = selectedMonth ? selectedMonth.split('-')[1] : "";
+  const currentPointageYear = selectedMonth ? selectedMonth.split('-')[0] : "";
+
+  const handlePointageChange = (month, year) => {
+    if (month && year) {
+      const val = `${year}-${month}`;
+      setSelectedMonth(val);
+      setSelectedDate(new Date(`${val}-01T12:00:00`));
+    } else {
+      setSelectedMonth("");
+      setSelectedDate(null);
+    }
+  };
+
   return (
     <div className="p-8">
       {/* Header */}
@@ -429,10 +583,10 @@ export function SaisieEmployee() {
                 onChange={(e) => {
                   const pId = e.target.value;
                   setSelectedProjectId(pId);
-                  const proj = projects.find(p => p._id === pId);
+                  const proj = projects.find(p => p.id === pId);
                   if (proj) {
                     // Set employee ID (handling populated or ID-only employeeId)
-                    const empId = proj.employeeId?._id || proj.employeeId || '';
+                    const empId = proj.employeeId?.id || proj.employeeId || '';
                     setSelectedEmployeeId(empId);
                     // Pre-fill TJM from project
                     setTjm(proj.tjm || 0);
@@ -446,45 +600,38 @@ export function SaisieEmployee() {
               >
                 <option value="">Sélectionner un projet</option>
                 {projects.map((proj) => (
-                  <option key={proj._id} value={proj._id}>
+                  <option key={proj.id} value={proj.id}>
                     {proj.title} — {proj.clientName}
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Fetch Invoices useEffect */}
-            {useEffect(() => {
-              const fetchInvoices = async () => {
-                try {
-                  const res = await fetch("http://localhost:7000/api/invoices");
-                  const allInvoices = await res.json();
-                  if (Array.isArray(allInvoices)) {
-                    setInvoices(allInvoices);
-                  }
-                } catch (error) {
-                  console.error("Erreur invoices:", error);
-                }
-              };
-              fetchInvoices();
-            }, [])}
-
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
-                Date *
+                Date du pointage *
               </label>
+              <div className="flex gap-2">
+                <select
+                  value={currentPointageMonth}
+                  onChange={(e) => handlePointageChange(e.target.value, currentPointageYear || new Date().getFullYear())}
+                  className="w-1/2 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7ED957] focus:border-transparent"
+                  required
+                >
+                  <option value="">Mois</option>
+                  {MONTHS.map(m => <option key={`ptgm-${m.value}`} value={m.value}>{m.label}</option>)}
+                </select>
 
-              <DatePicker
-                selected={selectedDate}
-                onChange={(date) => {
-                  setSelectedDate(date);
-                  setSelectedMonth(date.toISOString().split("T")[0]);
-                }}
-                dateFormat="dd/MM/yyyy"
-                placeholderText="Choisir une date"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg 
-                focus:ring-2 focus:ring-[#7ED957] focus:border-transparent"
-              />
+                <select
+                  value={currentPointageYear}
+                  onChange={(e) => handlePointageChange(currentPointageMonth || "01", e.target.value)}
+                  className="w-1/2 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7ED957] focus:border-transparent"
+                  required
+                >
+                  <option value="">Année</option>
+                  {YEARS.map(y => <option key={`ptgy-${y}`} value={y}>{y}</option>)}
+                </select>
+              </div>
             </div>
 
 
@@ -499,11 +646,19 @@ export function SaisieEmployee() {
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7ED957] focus:border-transparent"
               >
                 <option value="">Sélectionner une facture</option>
-                {invoices.map((inv) => (
-                  <option key={inv.id} value={inv.id}>
-                    {inv.ref} ({formatCurrency(inv.total_ttc)}) - {inv.client_name} - {new Date(inv.date * 1000).toLocaleDateString()}
-                  </option>
-                ))}
+                {filteredInvoices.length > 0 ? (
+                  filteredInvoices.map((inv) => {
+                    const invDate = inv.date ? new Date(typeof inv.date === 'number' ? inv.date * 1000 : inv.date) : null;
+                    const invDateText = invDate && !isNaN(invDate.getTime()) ? invDate.toLocaleDateString() : 'Date inconnue';
+                    return (
+                      <option key={inv.id} value={inv.id}>
+                        {inv.ref} ({formatCurrency(inv.total_ttc)}) - {inv.client_name} - {invDateText}
+                      </option>
+                    );
+                  })
+                ) : (
+                  <option disabled>Aucune facture disponible pour ce filtre</option>
+                )}
               </select>
             </div>
           </div>
@@ -518,220 +673,210 @@ export function SaisieEmployee() {
             Récupérez automatiquement vos données depuis vos sources
           </p>
 
-          <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
             {/* Bloc 1 - Dolibarr */}
-            <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-sm">
-              <div className="flex items-start gap-4">
-                <div className="p-3 bg-[#7ED957]/10 rounded-lg">
-                  <Database className="text-[#7ED957]" size={24} />
-                </div>
-                <div className="flex-1">
-                  <h3 className="font-semibold text-black mb-2">Connexion Dolibarr</h3>
-                  <p className="text-sm text-gray-600 mb-4">
-                    Récupérer automatiquement facturation et TJM depuis Dolibarr
-                  </p>
-                  
-                  {dolibarrImported ? (
-                    <div className="flex flex-col gap-3">
-                      <div className="flex items-center gap-2 text-green-600 bg-green-50 px-4 py-3 rounded-lg flex-1">
-                        <CheckCircle2 size={20} />
-                        <span className="font-medium">✔ Données récupérées automatiquement</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleCancelDolibarr}
-                        className="flex items-center justify-center gap-2 px-4 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors text-sm font-medium"
-                      >
-                        <X size={16} />
-                        Annuler cet import
-                      </button>
+            <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-sm flex flex-col items-center text-center">
+              <div className="p-3 bg-[#7ED957]/10 rounded-full mb-4">
+                <Database className="text-[#7ED957]" size={28} />
+              </div>
+              <h3 className="font-semibold text-black mb-2">Connexion Dolibarr</h3>
+              <p className="text-xs text-gray-600 mb-6 flex-1">
+                Récupérer la facturation et le TJM
+              </p>
+              
+              <div className="w-full mt-auto">
+                {dolibarrImported ? (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-center gap-2 text-green-600 bg-green-50 px-3 py-2 rounded-lg w-full">
+                      <CheckCircle2 size={18} />
+                      <span className="font-medium text-xs">Synchronisé</span>
                     </div>
-                  ) : (
                     <button
                       type="button"
-                      onClick={handleDolibarrSync}
-                      className="flex items-center gap-2 px-6 py-3 bg-[#7ED957] text-black font-semibold rounded-lg hover:bg-[#6FC847] transition-colors"
+                      onClick={handleCancelDolibarr}
+                      className="flex items-center justify-center gap-2 px-3 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors text-xs font-medium w-full"
                     >
-                      <Database size={20} />
-                      Synchroniser avec Dolibarr
+                      <X size={14} />
+                      Annuler
                     </button>
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleDolibarrSync}
+                    disabled={isDolibarrLoading}
+                    className={`flex items-center justify-center gap-2 px-3 py-4 w-full bg-[#7ED957] text-black font-semibold rounded-lg transition-colors text-xs ${isDolibarrLoading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-[#6FC847]'}`}
+                  >
+                    {isDolibarrLoading ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : (
+                      <Database size={16} />
+                    )}
+                    {isDolibarrLoading ? 'Sync...' : 'Synchroniser Dolibarr'}
+                  </button>
+                )}
               </div>
             </div>
 
             {/* Bloc 2 - Fiche de paie PDF */}
-            <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-sm">
-              <div className="flex items-start gap-4">
-                <div className="p-3 bg-[#7ED957]/10 rounded-lg">
-                  <FileText className="text-[#7ED957]" size={24} />
-                </div>
-                <div className="flex-1">
-                  <h3 className="font-semibold text-black mb-2">Import fiche de paie PDF</h3>
-                  <p className="text-sm text-gray-600 mb-4">
-                    Extraction automatique des données salariales
-                  </p>
-                  
-                  {payslipImported ? (
-                    <div className="flex flex-col gap-3">
-                      <div className="flex items-center gap-2 text-green-600 bg-green-50 px-4 py-3 rounded-lg flex-1">
-                        <CheckCircle2 size={20} />
-                        <span className="font-medium">Données extraites du PDF</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleCancelPayslip}
-                        className="flex items-center justify-center gap-2 px-4 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors text-sm font-medium"
-                      >
-                        <X size={16} />
-                        Annuler cet import
-                      </button>
+            <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-sm flex flex-col items-center text-center">
+              <div className="p-3 bg-[#7ED957]/10 rounded-full mb-4">
+                <FileText className="text-[#7ED957]" size={28} />
+              </div>
+              <h3 className="font-semibold text-black mb-2">Fiche de paie PDF</h3>
+              <p className="text-xs text-gray-600 mb-6 flex-1">
+                Extraction auto des données salariales
+              </p>
+              
+              <div className="w-full mt-auto">
+                {payslipImported ? (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-center gap-2 text-green-600 bg-green-50 px-3 py-2 rounded-lg w-full">
+                      <CheckCircle2 size={18} />
+                      <span className="font-medium text-xs">Données extraites</span>
                     </div>
-                  ) : (
-                    <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-[#7ED957] transition-colors">
-                      <input
-                        type="file"
-                        accept=".pdf"
-                        onChange={handlePayslipUpload}
-                        className="hidden"
-                        id="payslip-upload"
-                      />
-                      <label
-                        htmlFor="payslip-upload"
-                        className="cursor-pointer flex flex-col items-center gap-3"
-                      >
-                        <Upload className="text-gray-400" size={32} />
-                        <div>
-                          <p className="text-gray-700 font-medium">
-                            Glisser-déposer fichier PDF
-                          </p>
-                          <p className="text-sm text-gray-500 mt-1">
-                            ou cliquez pour{' '}
-                            <span className="text-[#7ED957] font-medium">
-                              importer fiche de paie
-                            </span>
-                          </p>
-                        </div>
-                      </label>
-                    </div>
-                  )}
-                </div>
+                    <button
+                      type="button"
+                      onClick={handleCancelPayslip}
+                      className="flex items-center justify-center gap-2 px-3 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors text-xs font-medium w-full"
+                    >
+                      <X size={14} />
+                      Annuler
+                    </button>
+                  </div>
+                ) : (
+                  <div className={`border-2 border-dashed ${isPayslipLoading ? 'border-[#7ED957] bg-[#7ED957]/5' : 'border-gray-300'} rounded-lg p-2 text-center hover:border-[#7ED957] transition-colors h-[50px] flex flex-col justify-center`}>
+                    <input
+                      type="file"
+                      accept=".pdf"
+                      onChange={handlePayslipUpload}
+                      className="hidden"
+                      id="payslip-upload"
+                      disabled={isPayslipLoading}
+                    />
+                    <label
+                      htmlFor="payslip-upload"
+                      className={`flex items-center justify-center gap-2 ${isPayslipLoading ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
+                    >
+                      {isPayslipLoading ? (
+                        <Loader2 className="text-[#7ED957] animate-spin" size={18} />
+                      ) : (
+                        <Upload className="text-gray-400" size={18} />
+                      )}
+                      <span className="text-xs text-gray-500 font-medium">
+                        {isPayslipLoading ? 'Extraction...' : 'Importer PDF'}
+                      </span>
+                    </label>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Bloc 3 - Notes de frais PDF */}
-            <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-sm">
-              <div className="flex items-start gap-4">
-                <div className="p-3 bg-[#7ED957]/10 rounded-lg">
-                  <Receipt className="text-[#7ED957]" size={24} />
-                </div>
-                <div className="flex-1">
-                  <h3 className="font-semibold text-black mb-2">Import notes de frais (PDF ou Excel)</h3>
-                  <p className="text-sm text-gray-600 mb-4">
-                    Extraction automatique des frais
-                  </p>
-                  
-                  {expensesImported ? (
-                    <div className="flex flex-col gap-3">
-                      <div className="flex items-center gap-2 text-green-600 bg-green-50 px-4 py-3 rounded-lg flex-1">
-                        <CheckCircle2 size={20} />
-                        <span className="font-medium">Frais détectés automatiquement</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleCancelExpenses}
-                        className="flex items-center justify-center gap-2 px-4 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors text-sm font-medium"
-                      >
-                        <X size={16} />
-                        Annuler cet import
-                      </button>
+            <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-sm flex flex-col items-center text-center">
+              <div className="p-3 bg-[#7ED957]/10 rounded-full mb-4">
+                <Receipt className="text-[#7ED957]" size={28} />
+              </div>
+              <h3 className="font-semibold text-black mb-2">Notes de frais</h3>
+              <p className="text-xs text-gray-600 mb-6 flex-1">
+                Extraction auto PDF ou Excel
+              </p>
+              
+              <div className="w-full mt-auto">
+                {expensesImported ? (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-center gap-2 text-green-600 bg-green-50 px-3 py-2 rounded-lg w-full">
+                      <CheckCircle2 size={18} />
+                      <span className="font-medium text-xs">Frais détectés</span>
                     </div>
-                  ) : (
-                    <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-[#7ED957] transition-colors">
-                      <input
-                        type="file"
-                        accept=".pdf,.xlsx,.xls"
-                        onChange={handleExpensesUpload}
-                        className="hidden"
-                        id="expenses-upload"
-                      />
-                      <label
-                        htmlFor="expenses-upload"
-                        className="cursor-pointer flex flex-col items-center gap-3"
-                      >
-                        <Upload className="text-gray-400" size={32} />
-                        <div>
-                          <p className="text-gray-700 font-medium">
-                            Glisser-déposer fichier PDF ou Excel
-                          </p>
-                          <p className="text-sm text-gray-500 mt-1">
-                            ou cliquez pour{' '}
-                            <span className="text-[#7ED957] font-medium">
-                              importer note de frais
-                            </span>
-                          </p>
-                        </div>
-                      </label>
-                    </div>
-                  )}
-                </div>
+                    <button
+                      type="button"
+                      onClick={handleCancelExpenses}
+                      className="flex items-center justify-center gap-2 px-3 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors text-xs font-medium w-full"
+                    >
+                      <X size={14} />
+                      Annuler
+                    </button>
+                  </div>
+                ) : (
+                  <div className={`border-2 border-dashed ${isExpensesLoading ? 'border-[#7ED957] bg-[#7ED957]/5' : 'border-gray-300'} rounded-lg p-2 text-center hover:border-[#7ED957] transition-colors h-[50px] flex flex-col justify-center`}>
+                    <input
+                      type="file"
+                      accept=".pdf,.xlsx,.xls"
+                      onChange={handleExpensesUpload}
+                      className="hidden"
+                      id="expenses-upload"
+                      disabled={isExpensesLoading}
+                    />
+                    <label
+                      htmlFor="expenses-upload"
+                      className={`flex items-center justify-center gap-2 ${isExpensesLoading ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
+                    >
+                      {isExpensesLoading ? (
+                        <Loader2 className="text-[#7ED957] animate-spin" size={18} />
+                      ) : (
+                        <Upload className="text-gray-400" size={18} />
+                      )}
+                      <span className="text-xs text-gray-500 font-medium">
+                        {isExpensesLoading ? 'Extraction...' : 'Importer Fichier'}
+                      </span>
+                    </label>
+                  </div>
+                )}
               </div>
             </div>
-            <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-sm">
-              <div className="flex items-start gap-4">
-                <div className="p-3 bg-[#7ED957]/10 rounded-lg">
-                  <Receipt className="text-[#7ED957]" size={24} />
-                </div>
-                <div className="flex-1">
-                  <h3 className="font-semibold text-black mb-2">Import Frais kilométrique</h3>
-                  <p className="text-sm text-gray-600 mb-4">
-                    Extraction automatique depuis Excel
-                  </p>
-                  
-                  {kmsImported ? (
-                    <div className="flex flex-col gap-3">
-                      <div className="flex items-center gap-2 text-green-600 bg-green-50 px-4 py-3 rounded-lg flex-1">
-                        <CheckCircle2 size={20} />
-                        <span className="font-medium">Frais kilométriques détectés</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleCancelKms}
-                        className="flex items-center justify-center gap-2 px-4 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors text-sm font-medium"
-                      >
-                        <X size={16} />
-                        Annuler cet import
-                      </button>
+
+            {/* Bloc 4 - Frais kilométriques */}
+            <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-sm flex flex-col items-center text-center">
+              <div className="p-3 bg-[#7ED957]/10 rounded-full mb-4">
+                <Receipt className="text-[#7ED957]" size={28} />
+              </div>
+              <h3 className="font-semibold text-black mb-2">Frais kilométriques</h3>
+              <p className="text-xs text-gray-600 mb-6 flex-1">
+                Extraction auto depuis Excel
+              </p>
+              
+              <div className="w-full mt-auto">
+                {kmsImported ? (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-center gap-2 text-green-600 bg-green-50 px-3 py-2 rounded-lg w-full">
+                      <CheckCircle2 size={18} />
+                      <span className="font-medium text-xs">KMs détectés</span>
                     </div>
-                  ) : (
-                    <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-[#7ED957] transition-colors">
-                      <input
-                        type="file"
-                        accept=".xlsx,.xls"
-                        onChange={handleKmsUpload}
-                        className="hidden"
-                        id="kms-upload"
-                      />
-                      <label
-                        htmlFor="kms-upload"
-                        className="cursor-pointer flex flex-col items-center gap-3"
-                      >
-                        <Upload className="text-gray-400" size={32} />
-                        <div>
-                          <p className="text-gray-700 font-medium">
-                            Glisser-déposer fichier Excel
-                          </p>
-                          <p className="text-sm text-gray-500 mt-1">
-                            ou cliquez pour{' '}
-                            <span className="text-[#7ED957] font-medium">
-                              importer frais kilométriques
-                            </span>
-                          </p>
-                        </div>
-                      </label>
-                    </div>
-                  )}
-                </div>
+                    <button
+                      type="button"
+                      onClick={handleCancelKms}
+                      className="flex items-center justify-center gap-2 px-3 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors text-xs font-medium w-full"
+                    >
+                      <X size={14} />
+                      Annuler
+                    </button>
+                  </div>
+                ) : (
+                  <div className={`border-2 border-dashed ${isKmsLoading ? 'border-[#7ED957] bg-[#7ED957]/5' : 'border-gray-300'} rounded-lg p-2 text-center hover:border-[#7ED957] transition-colors h-[50px] flex flex-col justify-center`}>
+                    <input
+                      type="file"
+                      accept=".xlsx,.xls"
+                      onChange={handleKmsUpload}
+                      className="hidden"
+                      id="kms-upload"
+                      disabled={isKmsLoading}
+                    />
+                    <label
+                      htmlFor="kms-upload"
+                      className={`flex items-center justify-center gap-2 ${isKmsLoading ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
+                    >
+                      {isKmsLoading ? (
+                        <Loader2 className="text-[#7ED957] animate-spin" size={18} />
+                      ) : (
+                        <Upload className="text-gray-400" size={18} />
+                      )}
+                      <span className="text-xs text-gray-500 font-medium">
+                        {isKmsLoading ? 'Extraction...' : 'Importer Excel'}
+                      </span>
+                    </label>
+                  </div>
+                )}
               </div>
             </div>
           </div>

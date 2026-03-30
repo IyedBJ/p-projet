@@ -10,6 +10,8 @@ import Clients from './Clients';
 import GestionProjets from './GestionProjets';
 import Facturation from './Facturation';
 import PrevisionIa from './PrevisionIA';
+import Historique from './Historique';
+import Paramètres from './Paramètres';
 import { 
   LayoutDashboard, 
   ClipboardList, 
@@ -22,7 +24,9 @@ import {
   LogOut,
   Receipt,
   TrendingUp,
-  Calculator
+  Calculator,
+  History,
+  Settings
 } from 'lucide-react';
 
 const Home = () => {
@@ -36,11 +40,13 @@ const Home = () => {
     { name: 'Saisie mensuelle', path: '/saisie', roles: ['admin'], icon: ClipboardList },
     { name: 'Saisie Salarié', path: '/saisie-salarie', roles: ['admin'], icon: Calculator },
     { name: 'Saisie groupe', path: '/saisie-groupe', roles: ['admin'], icon: FileArchive },
+    { name: 'Historique Salarié', path: '/historique', roles: ['admin'], icon: History },
     { name: 'Gestion Salariés', path: '/gestion-salaries', roles: ['admin'], icon: Users },
     { name: 'Gestion Projets', path: '/gestion-projets', roles: ['admin'], icon: Briefcase },
     { name: 'Clients', path: '/clients', roles: ['admin'], icon: UserSquare2 },
     { name: 'Facturation', path: '/facturation', roles: ['admin'], icon: Receipt },
-    { name: 'Prevision IA', path: '/Prevision-ia', roles: ['admin'], icon: TrendingUp },
+    { name: 'Prevision IA', path: '/prevision-ia', roles: ['admin'], icon: TrendingUp },
+    { name: 'Paramètres', path: '/parameters', roles: ['admin'], icon: Settings },
   ].filter(item => !item.roles || (user && item.roles.includes(user.role)));
 
 
@@ -61,19 +67,22 @@ const Home = () => {
           />
         </div>
 
-        <nav className="flex-1 px-3 space-y-2">
-          {navItems.map((item) => {
+        <nav className="flex-1 px-3 flex flex-col gap-y-2">
+          {navItems.map((item, index) => {
             const isActive = location.pathname === item.path;
             const Icon = item.icon;
+            const isLast = index === navItems.length - 1;
             return (
               <Link
                 key={item.path}
                 to={item.path}
-                className={`flex items-center px-3 py-3 rounded-lg transition-colors ${
+                className={`flex items-center px-2 py-2 rounded-lg transition-colors ${
                   isActive
                     ? 'bg-[#333] text-white font-medium'
                     : 'text-gray-300 hover:bg-[#2a2a2a] hover:text-white'
-                } ${isSidebarCollapsed ? 'justify-center' : ''}`}
+                } ${isSidebarCollapsed ? 'justify-center' : ''} ${
+                  isLast ? 'mt-auto border-t border-black pt-4 mb-2' : ''
+                }`}
                 title={isSidebarCollapsed ? item.name : ''}
               >
                 <Icon size={20} className={`${isSidebarCollapsed ? '' : 'mr-3'}`} />
@@ -83,9 +92,6 @@ const Home = () => {
           })}
         </nav>
 
-        <div className={`p-4 text-xs text-white-500 border-t border-gray-200 text-center ${isSidebarCollapsed ? 'px-0' : ''}`}>
-          {isSidebarCollapsed ? '©' : '© 2026 GestioPro'}
-        </div>
       </aside>
 
   
@@ -123,6 +129,8 @@ const Home = () => {
             <SaisieGroupe />
           ) : location.pathname === '/saisie-salarie' && user?.role === 'admin' ? (
             <SaisieSalarieUnique />
+          ) : location.pathname === '/historique' && user?.role === 'admin' ? (
+            <Historique />
           ) : location.pathname === '/gestion-salaries' && user?.role === 'admin' ? (
             <GestionSalarie />
           ) : location.pathname === '/gestion-projets' && user?.role === 'admin' ? (
@@ -131,8 +139,11 @@ const Home = () => {
             <Clients />
           ) : location.pathname === '/facturation' && user?.role === 'admin' ? (
             <Facturation />
-          ) : location.pathname === '/Prevision-ia' && user?.role === 'admin' ? (
+          ) : location.pathname === '/prevision-ia' && user?.role === 'admin' ? (
             <PrevisionIa />
+          
+          ) : location.pathname === '/parameters' && user?.role === 'admin' ? (
+            <Paramètres />
           ) :
            (
             <div className="flex flex-col items-center justify-center h-64 text-gray-500">

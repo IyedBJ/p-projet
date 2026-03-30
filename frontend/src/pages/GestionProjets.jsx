@@ -55,7 +55,7 @@ export default function GestionProjets() {
   const handleSave = async (form) => {
     try {
       const url = editingProject 
-        ? `http://localhost:7000/api/projects/${editingProject._id}`
+        ? `http://localhost:7000/api/projects/${editingProject.id}`
         : "http://localhost:7000/api/projects";
       
       const method = editingProject ? "PUT" : "POST";
@@ -92,7 +92,7 @@ export default function GestionProjets() {
     }).then(async (result) => {
       if (result.isConfirmed) {
         try {
-          const res = await fetch(`http://localhost:7000/api/projects/${project._id}`, {
+          const res = await fetch(`http://localhost:7000/api/projects/${project.id}`, {
             method: "DELETE",
           });
           if (res.ok) {
@@ -110,7 +110,7 @@ export default function GestionProjets() {
     const matchSearch = 
       p.title?.toLowerCase().includes(search.toLowerCase()) ||
       p.clientName?.toLowerCase().includes(search.toLowerCase()) ||
-      p.employeeId?.name?.toLowerCase().includes(search.toLowerCase());
+      p.employee?.name?.toLowerCase().includes(search.toLowerCase());
     
     const matchStatus = statusFilter === "Tous les états" || p.status === statusFilter;
     return matchSearch && matchStatus;
@@ -207,7 +207,7 @@ export default function GestionProjets() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200">
-                {["Projet", "Salarié Assigné", "Client", "TJM", "État", ""].map((h, i) => (
+                {["Projet", "Salarié Assigné", "Client", "TJM États", "État du projet", ""].map((h, i) => (
                   <th key={i} className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     {h}
                   </th>
@@ -221,17 +221,18 @@ export default function GestionProjets() {
                 <tr><td colSpan="6" className="text-center py-8 text-slate-400 text-sm">Aucun projet trouvé</td></tr>
               ) : (
                 paginated.map((prj) => (
-                  <tr key={prj._id} className="hover:bg-slate-50 transition-colors">
+                  <tr key={prj.id} className="hover:bg-slate-50 transition-colors">
                     <td className="px-6 py-4">
                       <div className="font-medium text-sm text-slate-900">{prj.title}</div>
                       <div className="text-xs text-slate-400">{prj.ref}</div>
+                      {prj.remarque && <div className="text-xs text-slate-500 italic mt-1 line-clamp-2">{prj.remarque}</div>}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center gap-2">
-                        {prj.employeeId?.avatar && (
-                          <img src={prj.employeeId.avatar} className="w-6 h-6 rounded-full object-cover" alt="" />
+                        {prj.employee?.avatar && (
+                          <img src={prj.employee.avatar} className="w-6 h-6 rounded-full object-cover" alt="" />
                         )}
-                        <span className="text-sm text-slate-700">{prj.employeeId?.name || "Non assigné"}</span>
+                        <span className="text-sm text-slate-700">{prj.employee?.name || "Non assigné"}</span>
                       </div>
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-600 font-medium">

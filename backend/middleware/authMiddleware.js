@@ -42,3 +42,13 @@ const finance = (req, res, next) => {
 };
 
 module.exports = { protect, admin, finance };
+//  Utilisation dans une route Express
+
+
+// authController.js est appelé une seule fois au moment de la connexion.
+
+// Les middlewares (protect, admin, finance) sont appelés à chaque requête sur les routes protégées.
+
+// Le middleware protect est indispensable pour que req.user existe ; sans lui, admin et finance échoueront.
+
+// La sécurité repose sur le secret JWT : il doit être identique dans authController et dans le script de middlewares.

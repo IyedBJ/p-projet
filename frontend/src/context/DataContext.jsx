@@ -8,6 +8,7 @@ export const useData = () => {
 
 export const DataProvider = ({ children }) => {
   const [employees, setEmployees] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [monthlyData, setMonthlyData] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -23,8 +24,19 @@ export const DataProvider = ({ children }) => {
     }
   };
 
+  const fetchProjects = async () => {
+    try {
+      const res = await fetch("http://localhost:7000/api/projects");
+      const data = await res.json();
+      setProjects(data);
+    } catch (error) {
+      console.error("Erreur lors du chargement des projets dans DataContext:", error);
+    }
+  };
+
   useEffect(() => {
     fetchEmployees();
+    fetchProjects();
   }, []);
 
   const addMonthlyData = (data) => {
@@ -32,7 +44,7 @@ export const DataProvider = ({ children }) => {
 
     setEmployees((prevEmployees) => 
       prevEmployees.map((emp) => {
-        const empId = emp.id || emp._id;
+        const empId = emp.id;
         if (empId === data.employeeId) {
           return {
             ...emp,
@@ -48,10 +60,12 @@ export const DataProvider = ({ children }) => {
 
   const value = {
     employees,
+    projects,
     monthlyData,
     loading,
     addMonthlyData,
-    fetchEmployees
+    fetchEmployees,
+    fetchProjects
   };
 
   return (

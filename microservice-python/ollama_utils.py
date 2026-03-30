@@ -53,6 +53,145 @@ def extract_fallback(text):
     
     return result
 
+def extract_employee_fallback(text):
+    """
+    Extraction de secours pour le profil salarié (Nom, Adresse, SSN).
+    Utilise des regex indépendantes pour gérer les PDFs à 2 colonnes.
+    """
+    result = {
+        "name": "",
+        "address": "",
+        "ssn": ""
+    }
+    
+    # 1. Extraction SSN (ex: N° SS : 191109935074467 ou avec espaces)
+    ssn_match = re.search(r"(?:N°\s*SS|Sécurité\s*Sociale)\s*[:\.]?\s*((?:\d[\s]*){13,15})", text, re.IGNORECASE)
+    if ssn_match:
+        result["ssn"] = re.sub(r'\s', '', ssn_match.group(1))
+    
+    # 2. Extraction Nom - cherché PARTOUT dans le texte
+    # On cherche Monsieur/Madame suivi de 1 à 3 mots (le nom), puis on s'arrête
+    # Le nom ne doit pas dépasser 3 mots (prénom + nom généralement)
+    name_patterns = [
+        # Priorité 1: Monsieur/Madame suivi de MAJUSCULES (format classique fiche de paie)
+        r"(Monsieur|M\.|Madame|Mme|Mlle|MLLE)\s+([A-ZÀ-Ÿ][a-zà-ÿA-ZÀ-Ÿ]+(?:\s+[A-ZÀ-Ÿ][a-zà-ÿA-ZÀ-Ÿ]+){0,2})",
+        # Priorité 2: Monsieur/Madame avec tout caractère après
+        r"(Monsieur|M\.|Madame|Mme|Mlle|MLLE)\s+([^\d\n:]{3,50})",
+    ]
+    
+    for pattern in name_patterns:
+        name_match = re.search(pattern, text, re.IGNORECASE)
+        if name_match:
+            civ = name_match.group(1)
+            name_raw = name_match.group(2).strip()
+            # Couper au premier mot-clé RH
+            name_clean = re.split(
+                r"(?i)\b(Matricule|Emploi|N°|Date|Niv|Coef|Qualif|Entr[eé]e|Naissance|Service|Position|Statut|Convention)\b",
+                name_raw
+            )[0].strip()
+            # Limiter à 4 mots max (civilité + 3 mots de nom)
+            name_words = name_clean.split()
+            if len(name_words) > 3:
+                name_words = name_words[:3]
+            result["name"] = ' '.join(name_words)
+            break
+    
+    # 3. Extraction Adresse - on cherche TOUTES les lignes qui contiennent "RUE", "AVENUE", "BD", etc.
+    # On prend la DERNIÈRE occurrence trouvée (l'adresse salarié est souvent après l'adresse employeur)
+    street_keywords = r"(?:RUE|AVENUE|AVE|BOULEVARD|ALLÉE|ALLEE|IMPASSE|CHEMIN|PLACE|SQUARE|VOIE)"
+    all_lines = text.split('\n')
+    
+    street_line = ""
+    street_line_idx = -1
+    
+    for i, line in enumerate(all_lines):
+        line_s = line.strip()
+        if re.search(street_keywords, line_s, re.IGNORECASE):
+            # Garder la dernière occurrence (adresse salarié, pas employeur)
+            street_line = line_s
+            street_line_idx = i
+    
+    if street_line:
+        # Chercher le code postal (5 chiffres) dans les lignes suivantes (ou la même ligne)
+        city_zip = ""
+        # D'abord, vérifier si le code postal est sur la même ligne
+        zip_inline = re.search(r"\b(\d{5}\s+[A-ZÀ-Ÿa-zà-ÿ][A-ZÀ-Ÿa-zà-ÿ\s\-]+)", street_line)
+        if zip_inline:
+            city_zip = zip_inline.group(1).strip()
+            street_line = street_line[:zip_inline.start()].strip()
+        else:
+            # Chercher dans les 3 lignes suivantes
+            for next_line in all_lines[street_line_idx + 1: street_line_idx + 4]:
+                next_line_s = next_line.strip()
+                if re.search(r"^\d{5}\s+\w+", next_line_s):
+                    # Garder uniquement le code postal + nom de ville (max 4 mots)
+                    city_zip = ' '.join(next_line_s.split()[:5])
+                    break
+        
+        if city_zip:
+            result["address"] = f"{street_line}, {city_zip}"
+        else:
+            result["address"] = street_line
+
+    return result
+
+def extract_employee_ollama(text):
+    text_snippet = text[:6000] if len(text) > 6000 else text
+    
+    prompt = f"""
+      Tu es un extracteur de données OCR spécialisé dans les bulletins de paie français. 
+      Extrais les informations d'identité du salarié et retourne-les au format JSON.
+
+      ### Données à extraire :
+      - **name** : Nom complet du salarié (souvent précédé de Monsieur ou Madame).
+      - **address** : Adresse complète (rue, code postal, ville).
+      - **ssn** : Numéro de sécurité sociale (13 ou 15 chiffres, cherche "N° SS").
+
+      ### Règles :
+      1. Retourne EXCLUSIVEMENT un JSON valide.
+      2. Si une donnée est manquante, mets une chaîne vide "".
+      3. L'adresse doit être sur une seule ligne.
+
+      Texte du PDF:
+      {text_snippet}
+    """
+    
+    try:
+        response = requests.post(
+            "http://127.0.0.1:11434/api/generate",
+            json={
+                "model": "llama3.2", 
+                "prompt": prompt, 
+                "stream": False,
+                "format": "json",
+                "options": {
+                    "temperature": 0
+                }
+            },
+            timeout=60
+        )
+        response.raise_for_status()
+        data = response.json()
+        response_text = data.get("response", "").strip()
+        
+        json_match = re.search(r'\{.*\}', response_text, re.DOTALL)
+        if json_match:
+            result = json.loads(json_match.group(0))
+        else:
+            result = json.loads(response_text)
+            
+        return {
+            "name": result.get("name", ""),
+            "address": result.get("address", ""),
+            "ssn": result.get("ssn", ""),
+            "_source": "ollama_profile"
+        }
+    except Exception as e:
+        fallback = extract_employee_fallback(text)
+        fallback["_source"] = "fallback_regex_profile"
+        fallback["_error"] = str(e)
+        return fallback
+
 def extract_ollama(text):
     text_snippet = text[:6000] if len(text) > 6000 else text
     

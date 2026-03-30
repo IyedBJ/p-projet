@@ -1,13 +1,24 @@
-const mongoose = require('mongoose');
+const { Sequelize } = require('sequelize');  // orm
+//insatnce
+const sequelize = new Sequelize(
+  process.env.DB_NAME,
+  process.env.DB_USER,
+  process.env.DB_PASS,
+  {
+    host: process.env.DB_HOST,
+    dialect: 'mysql',
+    logging: false, 
+  }
+);
 
 const connectDB = async () => {
   try {
-    const conn = await mongoose.connect(process.env.MONGODB_URI);
-    console.log(`MongoDB Connecté : ${conn.connection.host}`);
+    await sequelize.authenticate();
+    console.log('MySQL Connecté');
   } catch (error) {
-    console.error(`Erreur : ${error.message}`);
+    console.error(`Erreur de connexion MySQL : ${error.message}`);
     process.exit(1);
   }
 };
 
-module.exports = connectDB;
+module.exports = { sequelize, connectDB };

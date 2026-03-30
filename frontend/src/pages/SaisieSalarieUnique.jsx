@@ -109,7 +109,7 @@ const SaisieSalarieUnique = () => {
       return;
     }
 
-    const employee = employees.find(e => e.id === selectedEmployeeId || e._id === selectedEmployeeId);
+    const employee = employees.find(e => e.id === selectedEmployeeId);
     const employeeName = employee?.name || "Inconnu";
 
     setExtractionStatus(prev => ({ ...prev, isExtracting: true }));
@@ -304,7 +304,7 @@ const SaisieSalarieUnique = () => {
               >
                 <option value="">Sélectionner un salarié</option>
                 {employees.map((emp) => (
-                  <option key={emp.id || emp._id} value={emp.id || emp._id}>
+                  <option key={emp.id} value={emp.id}>
                     {emp.name} — {emp.role}
                   </option>
                 ))}

@@ -6,7 +6,7 @@ import re
 
 from pdf_utils import extract_text_pdf, extract_text_ocr, is_pdf_scanned
 from nlp_utils import clean_text
-from ollama_utils import extract_ollama
+from ollama_utils import extract_ollama, extract_employee_ollama
 
 def clean_number(value):
     if isinstance(value, (int, float)):
@@ -156,7 +156,14 @@ def extract_excel_data(file_path, ext=None):
         if temp_path and os.path.exists(temp_path):
             os.remove(temp_path)
 
-def extract_financial_data(file_path, file_ext):
+def process_text_data(text, mode=None):
+    if mode == "profile":
+        # Ne PAS nettoyer le texte pour garder les sauts de ligne nécessaires à l'extraction de l'adresse
+        return extract_employee_ollama(text)
+    text = clean_text(text)
+    return extract_ollama(text)
+
+def extract_financial_data(file_path, file_ext, mode=None):
     if file_ext in ['.xlsx', '.xls']:
         return extract_excel_data(file_path, file_ext)
     
@@ -165,17 +172,14 @@ def extract_financial_data(file_path, file_ext):
     else:
         text = extract_text_pdf(file_path)
 
-    text = clean_text(text)
-    data = extract_ollama(text)
-    return data
+    return process_text_data(text, mode)
 
 if __name__ == "__main__":
     import os
     file_path = sys.argv[1]
     file_ext = sys.argv[2] if len(sys.argv) > 2 else os.path.splitext(file_path)[1].lower()
+    mode = sys.argv[3] if len(sys.argv) > 3 else None
     
+    result = extract_financial_data(file_path, file_ext, mode)
     
-    result = extract_financial_data(file_path, file_ext)
-    
-    print(json.dumps(result))             
- 
+    print(json.dumps(result))

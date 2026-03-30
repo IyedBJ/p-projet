@@ -1,22 +1,50 @@
-const mongoose = require('mongoose');
+const { DataTypes } = require('sequelize');
+const { sequelize } = require('../config/db');
 
-const clientSchema = new mongoose.Schema({
-  dolibarrId: { type: String, unique: true, sparse: true },                        //car plusieurs null.sparse: ignore les documents sans valeur
-
-
-  name: { type: String, required: true },
-  email: { type: String },
-  code_client: { type: String },
-  projects: { type: Number, default: 0 },
-  ca: { type: Number, default: 0 }, 
-  latent: { type: Number, default: 0 },
-  status: { 
-    type: String, 
-    enum: ["Payé", "En attente", "En retard"],
-    default: "En attente"
+const Client = sequelize.define('Client', {
+  dolibarrId: {
+    type: DataTypes.STRING(191),
+    unique: true,
+    allowNull: true   
   },
-  avatar: { type: String },
-  bg: { type: String, default: "bg-blue-100" }
-}, { timestamps: true });
+  name: {
+    type: DataTypes.STRING,
+    allowNull: false   //obligatoire
+  },
+  email: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  code_client: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  projects: {
+    type: DataTypes.INTEGER,
+    defaultValue: 0
+  },
+  ca: {
+    type: DataTypes.FLOAT,
+    defaultValue: 0
+  },
+  latent: {
+    type: DataTypes.FLOAT,
+    defaultValue: 0
+  },
+  status: {
+    type: DataTypes.ENUM('Payé', 'En attente', 'En retard'),
+    defaultValue: 'En attente'
+  },
+  avatar: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  bg: {
+    type: DataTypes.STRING,
+    defaultValue: "bg-blue-100"
+  }
+}, {
+  timestamps: true
+});
 
-module.exports = mongoose.model('Client', clientSchema);
+module.exports = Client;

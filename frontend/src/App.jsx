@@ -11,6 +11,7 @@ import Clients from './pages/Clients'
 import GestionProjets from './pages/GestionProjets'
 import Facturation from './pages/Facturation'
 import PrevisionIa from './pages/PrevisionIA'
+import Historique from './pages/Historique'
 
 const App = () => {
   return (
@@ -26,11 +27,13 @@ const App = () => {
               <Route path='/saisie' element={<Home />} />
               <Route path='/saisie-salarie' element={<Home />} /> 
               <Route path='/saisie-groupe' element={<Home />} /> 
+              <Route path='/historique' element={<Home />} /> 
               <Route path='/gestion-salaries' element={<Home />} /> 
               <Route path='/clients' element={<Home />} /> 
               <Route path='/gestion-projets' element={<Home />} /> 
               <Route path='/facturation' element={<Home />} /> 
-              <Route path='/Prevision-ia' element={<Home />} /> 
+              <Route path='/prevision-ia' element={<Home />} /> 
+              <Route path='/parameters' element={<Home />} />
             </Route>
 
             <Route path='*' element={<NotFound />} />

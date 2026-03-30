@@ -1,6 +1,10 @@
 const { spawn } = require("child_process");        //permet à Node.js de lancer un programme externe
 const path = require("path");
 
+
+
+
+// Elle sera appelée quand un utilisateur envoie un fichier
 exports.extractFinancialData = (req, res) => {
     if (!req.file) return res.status(400).send({ error: "Fichier manquant" });
 
@@ -11,7 +15,8 @@ exports.extractFinancialData = (req, res) => {
     const pythonPath = "C:\\Users\\user\\AppData\\Local\\Programs\\Python\\Python311\\python.exe";
     console.log(`[Backend] Launching Python extraction: script=${scriptPath}, file=${filePath}`);
 
-    const pythonProcess = spawn(pythonPath, [scriptPath, filePath, fileExt]);
+    const mode = req.body.mode || "";
+    const pythonProcess = spawn(pythonPath, [scriptPath, filePath, fileExt, mode]);
 
     let dataString = "";
     let errorString = "";
@@ -40,6 +45,9 @@ exports.extractFinancialData = (req, res) => {
         }
     });
 };
+
+
+
 
 exports.extractZipData = (req, res) => {
     if (!req.file) return res.status(400).send({ error: "Fichier ZIP manquant" });

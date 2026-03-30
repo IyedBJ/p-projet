@@ -2,7 +2,7 @@ const dotenv = require('dotenv');
 dotenv.config();
 const express = require('express');
 const cors = require('cors');
-const connectDB = require('./config/db');
+const { connectDB, sequelize } = require('./config/db');
 const uploadRouter = require("./routes/upload");
 const fs = require('fs');
 const authRoutes = require("./routes/auth");
@@ -10,11 +10,23 @@ const employeeRoutes = require("./routes/employees");
 const clientRoutes = require("./routes/clients");
 const projectRoutes = require("./routes/projects");
 const invoiceRoutes = require("./routes/invoices");
+const rolesRoutes = require("./routes/roles");
 const { protect } = require('./middleware/authMiddleware');
+
+
 if (!fs.existsSync("uploads/")) {
     fs.mkdirSync("uploads/");
 }
-connectDB(); 
+const syncDB = async () => {
+    try {
+        await connectDB();
+        await sequelize.sync({ alter: true });
+        console.log("Les tables ont été synchronisées.");
+    } catch (err) {
+        console.error("Erreur lors de la synchronisation SQL:", err);
+    }
+};
+syncDB();
 
 const app = express();
 app.use(cors());
@@ -27,6 +39,7 @@ app.use("/api/employees", employeeRoutes);
 app.use("/api/clients", clientRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/invoices", invoiceRoutes);
+app.use("/api/roles", rolesRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Serveur lancé sur le port ${PORT}`));

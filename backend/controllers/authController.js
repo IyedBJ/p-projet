@@ -1,7 +1,7 @@
 const ldap = require("ldapjs");
 const jwt = require("jsonwebtoken");
-const bcrypt = require("bcryptjs");         //comparer les mots de passe cryptés
-const User = require("../models/User"); 
+const bcrypt = require("bcryptjs");
+const { User } = require("../models"); 
 
 const LDAP_URL = process.env.LDAP_URL || "ldap://192.168.1.29:389";
 const DOMAIN = process.env.LDAP_DOMAIN || "ELZEI"; 
@@ -20,10 +20,11 @@ exports.loginAD = async (req, res) => {
   }
 
   const loginLocal = async (msg) => {
-    console.log(`Bascule vers l'authentification locale: ${msg}`);
+    console.log(`Authentification locale: ${msg}`);
     try {
       const cleanUsername = username.includes("\\") ? username.split("\\").pop() : username;
-      const user = await User.findOne({ username: cleanUsername });
+
+      const user = await User.findOne({ where: { username: cleanUsername } });
 
       if (!user || !user.password) {
         return res.status(401).json({ 
@@ -37,8 +38,8 @@ exports.loginAD = async (req, res) => {
       }
 
       const token = jwt.sign(
-        { id: user._id, username: user.username, role: user.role || "user" },
-        process.env.JWT_SECRET || "votre_secret_jwt",
+        { id: user.id, username: user.username, role: user.role || "user" },
+        process.env.JWT_SECRET ,
         { expiresIn: "1d" }
       );
 
@@ -52,6 +53,15 @@ exports.loginAD = async (req, res) => {
       return res.status(500).json({ message: "Erreur serveur lors de l'authentification locale" });
     }
   };
+
+
+
+
+
+//Tentative d'authentification LDAP
+
+
+
 
   const client = ldap.createClient({ 
     url: LDAP_URL,
@@ -88,7 +98,7 @@ exports.loginAD = async (req, res) => {
     const searchFilter = `(sAMAccountName=${cleanUsername})`;
     const searchOptions = {
       filter: searchFilter,
-      scope: "sub",                 //Chercher dans tout le domaine AD.
+      scope: "sub",
       attributes: ["memberOf"]
     };
 
@@ -125,7 +135,7 @@ exports.loginAD = async (req, res) => {
         }
 
         try {
-          let user = await User.findOne({ username: cleanUsername });
+          let user = await User.findOne({ where: { username: cleanUsername } });
 
           if (!user) {
             console.log("Nouvel utilisateur AD");
@@ -134,14 +144,13 @@ exports.loginAD = async (req, res) => {
               role: role 
             });
           } else {
-            
             user.role = role;
             await user.save();
           }
 
           const token = jwt.sign(
             { 
-              id: user._id,
+              id: user.id,
               username: user.username,
               role: role 
             },
@@ -161,7 +170,7 @@ exports.loginAD = async (req, res) => {
           });
 
         } catch (dbError) {
-          console.error("Erreur MongoDB:", dbError);
+          console.error("Erreur SQL:", dbError);
           client.unbind();
           res.status(500).json({ message: "Erreur serveur" });
         }
@@ -169,3 +178,27 @@ exports.loginAD = async (req, res) => {
     });
   });
 };
+ 
+
+// Résumé global du fonctionnement
+// L'utilisateur envoie username et password à une route Express.
+
+// Le serveur tente d'abord de s'authentifier auprès d'Active Directory via LDAP.
+
+// En cas de succès, il interroge AD pour récupérer les groupes de l'utilisateur.
+
+// Il détermine le rôle (admin, finance, user) selon l'appartenance à ADMIN_TEAM ou FINANCE_TEAM.
+
+// Il crée ou met à jour l'utilisateur dans la base de données locale (sans mot de passe).
+
+// Il génère un token JWT et le renvoie.
+
+// Si l'authentification AD échoue pour une raison réseau (serveur injoignable, timeout) et que le fallback est activé, le serveur bascule sur l'authentification locale.
+
+// Il vérifie les identifiants dans la base de données MySQL avec bcrypt.
+
+// Si c'est valide, il génère un token JWT (avec le rôle stocké en base) et le renvoie.
+
+// Si l'authentification AD échoue pour une raison d'identifiants (mauvais mot de passe), on renvoie une erreur 401 sans fallback (par sécurité).
+
+// En cas d'erreur critique (LDAP mal configuré, base de données en panne), on répond avec un code 500.

@@ -1,16 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const axios = require('axios');
 
-const dolibarrRequest = async (endpoint, params = {}) => {
-  const apiUrl = process.env.DOLIBARR_API_URL;
-  const apiKey = process.env.DOLIBARR_API_KEY;
-  
-  return axios.get(`${apiUrl}${endpoint}`, {
-    params: { ...params, api_key: apiKey },
-    headers: { 'DOLIAPIKEY': apiKey, 'Accept': 'application/json' }
-  });
-};
+const dolibarrApi = require('../config/axiosConfig');
 
 const ensureArray = (data) => {
   if (Array.isArray(data)) return data;
@@ -18,11 +9,10 @@ const ensureArray = (data) => {
   return [];
 };
 
-// Simple in-memory cache
 const cache = {
   data: null,
   timestamp: 0,
-  ttl: 2 * 60 * 1000 // 2 minutes
+  ttl: 2 * 60 * 1000
 };
 
 router.get('/', async (req, res) => {
@@ -33,16 +23,19 @@ router.get('/', async (req, res) => {
       return res.json(cache.data);
     }
 
-    console.log("Fetching clients and invoices from Dolibarr in parallel...");
 
     const [clientsResponse, invoicesResponse] = await Promise.all([
-      dolibarrRequest('/thirdparties', {
-        limit: 10000,
-        sortfield: 't.nom',
-        sortorder: 'ASC'
+      dolibarrApi.get('/thirdparties', {
+        params: {
+          limit: 10000,
+          sortfield: 't.nom',
+          sortorder: 'ASC'
+        }
       }),
-      dolibarrRequest('/invoices', {
-        limit: 10000
+      dolibarrApi.get('/invoices', {
+        params: {
+          limit: 10000
+        }
       })
     ]);
 
@@ -132,28 +125,20 @@ router.get('/', async (req, res) => {
     });
   }
 });
+
+
 router.get('/logo/:id/:filename', async (req, res) => {
   try {
     const { id, filename } = req.params;
-    const apiUrl = process.env.DOLIBARR_API_URL;
-    const apiKey = process.env.DOLIBARR_API_KEY;
 
-    const dolibarrLogoUrl = `${apiUrl}/documents/download`;
-    
     const filePath = `${id}/logos/${filename}`;
 
     console.log(`[LogoProxy] Fetching for Client ${id}: ${filePath}`);
 
-    const response = await axios({
-      method: 'get',
-      url: dolibarrLogoUrl,
+    const response = await dolibarrApi.get('/documents/download', {
       params: {
         modulepart: 'societe',
-        original_file: filePath, 
-        api_key: apiKey
-      },
-      headers: {
-        'Accept': 'application/json'
+        original_file: filePath
       },
       timeout: 10000
     });

@@ -2,25 +2,14 @@ import { useState, useEffect } from "react";
 import { Toaster, toast } from "react-hot-toast";
 import { UserPlus, Trash2, Edit2 } from "lucide-react";
 import AddEmployeeModal from "../components/AddEmployeeModal";
+import EmployeeDetailsModal from "../components/EmployeeDetailsModal";
 import Swal from "sweetalert2";
 import withReactContent from "sweetalert2-react-content";
 
 const MySwal = withReactContent(Swal);
 
 
-const clientColorMap = {
-  blue: "bg-blue-50 text-blue-600",
-  purple: "bg-purple-50 text-purple-600",
-  indigo: "bg-indigo-50 text-indigo-600",
-  slate: "bg-slate-100 text-slate-600",
-  emerald: "bg-emerald-50 text-emerald-600",
-  "axa": "bg-blue-100 text-blue-700",
-  "bnp": "bg-emerald-100 text-emerald-700",
-  "total": "bg-yellow-100 text-yellow-700",
-  "cyberdyne": "bg-indigo-100 text-indigo-700",
-  "phoenix": "bg-purple-100 text-purple-700",
-  "aws": "bg-orange-100 text-orange-700",
-};
+
 
 const statusConfig = {
   Rentable: {
@@ -47,20 +36,17 @@ function StatusBadge({ status }) {
   );
 }
 
-function ClientBadge({ client, color }) {
-  const colorClass = clientColorMap[color] || "bg-slate-100 text-slate-600";
-  return (
-    <span className={`${colorClass} px-2 py-1 rounded text-xs font-medium uppercase`}>
-      {client}
-    </span>
-  );
-}
+
 
 export default function GestionSalarie() {
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState(null);
+  const [isPayslipMode, setIsPayslipMode] = useState(false);
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+  const [selectedEmployeeForDetails, setSelectedEmployeeForDetails] = useState(null);
+  const [roles, setRoles] = useState([]);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("Tous les rôles");
   const [statusFilter, setStatusFilter] = useState("Statut de Rentabilité");
@@ -86,7 +72,18 @@ export default function GestionSalarie() {
 
   useEffect(() => {
     fetchEmployees();
+    fetchRoles();
   }, []);
+
+  const fetchRoles = async () => {
+    try {
+      const res = await fetch("http://localhost:7000/api/roles");
+      const data = await res.json();
+      setRoles(data);
+    } catch (error) {
+      console.error("Erreur roles:", error);
+    }
+  };
 
   useEffect(() => {
     setCurrentPage(1);
@@ -94,20 +91,31 @@ export default function GestionSalarie() {
 
   const handleEdit = (employee) => {
     setEditingEmployee(employee);
+    setIsPayslipMode(false);
     setIsModalOpen(true);
   };
 
   const closeModal = () => {
     setIsModalOpen(false);
     setEditingEmployee(null);
+    setIsPayslipMode(false);
+  };
+
+  const openDetails = (employee) => {
+    setSelectedEmployeeForDetails(employee);
+    setIsDetailsModalOpen(true);
+  };
+
+  const closeDetailsModal = () => {
+    setIsDetailsModalOpen(false);
+    setSelectedEmployeeForDetails(null);
   };
 
   const filtered = employees.filter((e) => {
     const nameMatch = e.name?.toLowerCase().includes(search.toLowerCase()) || false;
-    const clientMatch = e.client?.toLowerCase().includes(search.toLowerCase()) || false;
     const roleMatch = e.role?.toLowerCase().includes(search.toLowerCase()) || false;
     
-    const matchSearch = nameMatch || clientMatch || roleMatch;
+    const matchSearch = nameMatch || roleMatch;
     const matchRole = roleFilter === "Tous les rôles" || e.role === roleFilter;
     const matchStatus = statusFilter === "Statut de Rentabilité" || e.status === statusFilter;
     
@@ -123,7 +131,8 @@ export default function GestionSalarie() {
       name: form.nom,
       email: form.email,
       role: form.role,
-      client: form.client || "Interne",
+      ssn: form.ssn,
+      address: form.address,
       tjm: Number(form.tjm),
       status: editingEmployee ? editingEmployee.status : "Neutre",
       avatar: editingEmployee ? editingEmployee.avatar : `https://ui-avatars.com/api/?name=${encodeURIComponent(form.nom)}&background=random`,
@@ -131,7 +140,7 @@ export default function GestionSalarie() {
 
     try {
       const url = editingEmployee 
-        ? `http://localhost:7000/api/employees/${editingEmployee._id}`
+        ? `http://localhost:7000/api/employees/${editingEmployee.id}`
         : "http://localhost:7000/api/employees";
       
       const method = editingEmployee ? "PUT" : "POST";
@@ -172,7 +181,7 @@ export default function GestionSalarie() {
     }).then(async (result) => {
       if (result.isConfirmed) {
         try {
-          const res = await fetch(`http://localhost:7000/api/employees/${employee._id}`, {
+          const res = await fetch(`http://localhost:7000/api/employees/${employee.id}`, {
             method: "DELETE",
           });
           if (res.ok) {
@@ -198,21 +207,35 @@ export default function GestionSalarie() {
       <Toaster position="top-right" />
       
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
+      <div className="flex flex-col items-center text-center mb-8 gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-black">Gestion des Salariés</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-black">
+            Gestion des Salariés
+          </h1>
           <p className="text-black font-medium mt-1">
             Suivez la rentabilité et l'affectation des ressources de vos équipes de conseil.
           </p>
         </div>
-        <button 
-          onClick={() => setIsModalOpen(true)}
-          className="bg-[#7ED957] hover:bg-[#6ec948] text-slate-900 font-semibold px-5 py-2.5 rounded-lg flex items-center gap-2 transition-all shadow-sm w-fit active:scale-95"
-        >
-          <UserPlus className="w-5 h-5" />
-          Ajouter un salarié
-        </button>
+
+        <div className="flex gap-4 justify-center flex-wrap">
+          <button 
+            onClick={() => { setIsPayslipMode(false); setIsModalOpen(true); }}
+            className="bg-[#7ED957] hover:bg-[#6ec948] text-slate-900 font-semibold px-5 py-2.5 rounded-lg flex items-center gap-2 transition-all shadow-sm w-fit active:scale-95"
+          >
+            <UserPlus className="w-5 h-5" />
+            Ajouter un salarié manuellement
+          </button>
+
+          <button 
+            onClick={() => { setIsPayslipMode(true); setIsModalOpen(true); }}
+            className="bg-[#7ED957] hover:bg-[#6ec948] text-slate-900 font-semibold px-5 py-2.5 rounded-lg flex items-center gap-2 transition-all shadow-sm w-fit active:scale-95"
+          >
+            <UserPlus className="w-5 h-5" />
+            Ajouter un salarié par fiche de paie
+          </button>
+        </div>
       </div>
+
 
       {/* Filters */}
       <div className="bg-white p-5 rounded-lg border border-slate-200 mb-6 shadow-sm">
@@ -227,7 +250,7 @@ export default function GestionSalarie() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Rechercher par nom, client ou rôle..."
+              placeholder="Rechercher par nom ou rôle..."
               className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#7ED957] text-sm text-slate-900 transition-colors"
             />
           </div>
@@ -238,10 +261,9 @@ export default function GestionSalarie() {
               className="w-full py-2 px-3 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#7ED957] text-sm text-slate-900 transition-colors"
             >
               <option>Tous les rôles</option>
-              <option>Consultant Senior</option>
-              <option>Consultant Junior</option>
-              <option>Chef de Projet</option>
-              <option>Architecte</option>
+              {roles.map(role => (
+                <option key={role.id} value={role.name}>{role.name}</option>
+              ))}
             </select>
           </div>
           <div>
@@ -256,14 +278,7 @@ export default function GestionSalarie() {
               <option>Neutre</option>
             </select>
           </div>
-          <div className="flex items-center gap-2">
-            <button className="flex-1 px-4 py-2 border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 text-sm flex items-center justify-center gap-2 transition-colors">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-              </svg>
-              Filtres
-            </button>
-          </div>
+          
         </div>
       </div>
 
@@ -273,10 +288,10 @@ export default function GestionSalarie() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200">
-                {["Nom du Salarié", "Rôle", "Client", "TJM", "Statut de Rentabilité", ""].map((h, i) => (
+                {["Nom du Salarié", "Rôle", "TJM de réf.", "Statut de Rentabilité", ""].map((h, i) => (
                   <th
                     key={i}
-                    className={`px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider ${i === 5 ? "text-right" : ""}`}
+                    className={`px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider ${i === 4 ? "text-right" : ""}`}
                   >
                     {h}
                   </th>
@@ -285,7 +300,11 @@ export default function GestionSalarie() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {paginatedEmployees.map((emp) => (
-                <tr key={emp._id} className="hover:bg-slate-50 transition-colors">
+                <tr 
+                  key={emp.id} 
+                  className="hover:bg-slate-50 transition-colors cursor-pointer"
+                  onClick={() => openDetails(emp)}
+                >
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center gap-3">
                       <img src={emp.avatar} alt={emp.name} className="h-9 w-9 rounded-full object-cover" />
@@ -296,9 +315,6 @@ export default function GestionSalarie() {
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{emp.role}</td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm">
-                    <ClientBadge client={emp.client} color={emp.clientColor || "slate"} />
-                  </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900">
                     {emp.tjm?.toLocaleString("fr-FR")} €
                   </td>
@@ -308,14 +324,14 @@ export default function GestionSalarie() {
                   <td className="px-6 py-4 whitespace-nowrap text-right">
                     <div className="flex justify-end gap-2">
                       <button 
-                        onClick={() => handleEdit(emp)}
-                        className="text-slate-400 hover:text-[#7ED957] transition-colors"
+                        onClick={(e) => { e.stopPropagation(); handleEdit(emp); }}
+                        className="text-slate-400 hover:text-[#7fd959] transition-colors"
                         title="Modifier"
                       >
                         <Edit2 className="w-5 h-5" />
                       </button>
                       <button 
-                        onClick={() => handleDelete(emp)}
+                        onClick={(e) => { e.stopPropagation(); handleDelete(emp); }}
                         className="text-slate-400 hover:text-red-600 transition-colors"
                         title="Supprimer"
                       >
@@ -412,6 +428,13 @@ export default function GestionSalarie() {
         onClose={closeModal} 
         onSave={handleSave} 
         editingEmployee={editingEmployee}
+        isPayslipMode={isPayslipMode}
+      />
+
+      <EmployeeDetailsModal
+        isOpen={isDetailsModalOpen}
+        onClose={closeDetailsModal}
+        employee={selectedEmployeeForDetails}
       />
     </div>
   );

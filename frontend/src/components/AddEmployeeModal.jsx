@@ -3,30 +3,49 @@ import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import { fr } from "date-fns/locale";
 import toast from "react-hot-toast";
-import { X, Save, Info, UserPlus } from "lucide-react";
+import { X, Save, Info, UserPlus, Upload, FileText, Loader2 } from "lucide-react";
 
-export default function AddEmployeeModal({ isOpen, onClose, onSave, editingEmployee }) {
+export default function AddEmployeeModal({ isOpen, onClose, onSave, editingEmployee, isPayslipMode }) {
   const [form, setForm] = useState({
     nom: "",
     email: "",
     role: "",
-    client: "",
+    roleId: "",
     tjm: "",
     dateEntree: null,
+    ssn: "",
+    address: "",
   });
 
+  const [roles, setRoles] = useState([]);
+
+  const [isExtracting, setIsExtracting] = useState(false);
+
   useEffect(() => {
+    const fetchRoles = async () => {
+      try {
+        const res = await fetch("http://localhost:7000/api/roles");
+        const data = await res.json();
+        setRoles(data);
+      } catch (error) {
+        console.error("Erreur roles:", error);
+      }
+    };
+    fetchRoles();
+
     if (editingEmployee) {
       setForm({
         nom: editingEmployee.name || "",
         email: editingEmployee.email || "",
         role: editingEmployee.role || "",
-        client: editingEmployee.client || "",
+        roleId: editingEmployee.roleId || "",
         tjm: editingEmployee.tjm || "",
         dateEntree: editingEmployee.dateEntree ? new Date(editingEmployee.dateEntree) : null,
+        ssn: editingEmployee.ssn || "",
+        address: editingEmployee.address || "",
       });
     } else {
-      setForm({ nom: "", email: "", role: "", client: "", tjm: "", dateEntree: null });
+      setForm({ nom: "", email: "", role: "", roleId: "", tjm: "", dateEntree: null, ssn: "", address: "" });
     }
   }, [editingEmployee, isOpen]);
 
@@ -68,16 +87,53 @@ export default function AddEmployeeModal({ isOpen, onClose, onSave, editingEmplo
 
     promise.then(() => {
       onSave?.(form);
-      setForm({ nom: "", email: "", role: "", client: "", tjm: "", dateEntree: null });
+      setForm({ nom: "", email: "", role: "", roleId: "", tjm: "", dateEntree: null, ssn: "", address: "" });
       setErrors({});
       onClose?.();
     });
   };
 
   const handleCancel = () => {
-    setForm({ nom: "", email: "", role: "", client: "", tjm: "", dateEntree: null });
+    setForm({ nom: "", email: "", role: "", roleId: "", tjm: "", dateEntree: null, ssn: "", address: "" });
     setErrors({});
     onClose?.();
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("mode", "profile");
+
+    setIsExtracting(true);
+    const toastId = toast.loading("Extraction des données en cours...");
+
+    try {
+      const res = await fetch("http://localhost:7000/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setForm((prev) => ({
+          ...prev,
+          nom: data.name || prev.nom,
+          ssn: data.ssn || prev.ssn,
+          address: data.address || prev.address,
+        }));
+        toast.success("Données extraites avec succès !", { id: toastId });
+      } else {
+        const error = await res.json();
+        toast.error(`Erreur d'extraction: ${error.error || "Erreur inconnue"}`, { id: toastId });
+      }
+    } catch (error) {
+      toast.error("Échec de la connexion au serveur d'extraction.", { id: toastId });
+    } finally {
+      setIsExtracting(false);
+    }
   };
 
   if (!isOpen) return null;
@@ -85,7 +141,6 @@ export default function AddEmployeeModal({ isOpen, onClose, onSave, editingEmplo
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm"
-      onClick={(e) => e.target === e.currentTarget && handleCancel()}
     >
       <div className="bg-white w-full max-w-[640px] rounded-xl shadow-2xl overflow-hidden flex flex-col animate-fadeIn">
         
@@ -110,6 +165,38 @@ export default function AddEmployeeModal({ isOpen, onClose, onSave, editingEmplo
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {/* ── Extraction Section (Optional) ── */}
+        {isPayslipMode && !editingEmployee && (
+          <div className="px-8 pt-2">
+            <div className="bg-[#7fd959]/5 border-2 border-dashed border-[#7fd959]/30 rounded-xl p-3 flex items-center gap-4 transition-all hover:bg-[#7fd959]/10">
+              <div className="p-2 bg-white rounded-full shadow-sm">
+                {isExtracting ? (
+                  <Loader2 className="w-4 h-4 text-[#7fd959] animate-spin" />
+                ) : (
+                  <FileText className="w-4 h-4 text-[#7fd959]" />
+                )}
+              </div>
+              <div className="flex-1">
+                <p className="text-slate-900 font-bold text-xs uppercase tracking-wide">Chargez la fiche de paie</p>
+                <p className="text-slate-500 text-[10px] mt-0.5">
+                  PDF supporté. Extraction auto du Nom, Adresse et SSN.
+                </p>
+              </div>
+              <label className="cursor-pointer bg-white border border-slate-200 px-3 py-1.5 rounded-lg text-slate-700 text-[10px] font-bold shadow-sm hover:bg-slate-50 active:scale-95 transition-all flex items-center gap-2">
+                <Upload className="w-3 h-3" />
+                {isExtracting ? "Analyse..." : "Parcourir"}
+                <input 
+                  type="file" 
+                  className="hidden" 
+                  accept=".pdf" 
+                  onChange={handleFileUpload}
+                  disabled={isExtracting}
+                />
+              </label>
+            </div>
+          </div>
+        )}
 
         {/* ── Form ── */}
         <form onSubmit={handleSubmit} className="px-8 py-6 flex flex-col gap-5">
@@ -153,15 +240,20 @@ export default function AddEmployeeModal({ isOpen, onClose, onSave, editingEmplo
             </div>
           </div>
 
-          {/* Row 2 : Rôle + Client */}
+          {/* Row 2 : Rôle + SSN */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
               <label className="text-slate-700 text-sm font-semibold">
                 Rôle <span className="text-red-400">*</span>
               </label>
               <select
-                value={form.role}
-                onChange={(e) => handleChange("role", e.target.value)}
+                value={form.roleId}
+                onChange={(e) => {
+                  const rId = e.target.value;
+                  const roleName = roles.find(r => String(r.id) === String(rId))?.name || "";
+                  setForm(prev => ({ ...prev, roleId: rId, role: roleName }));
+                  if (errors.role) setErrors(prev => ({ ...prev, role: "" }));
+                }}
                 className={`w-full h-12 rounded-lg border px-4 bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-[#7fd959] transition-all appearance-none cursor-pointer ${
                   errors.role
                     ? "border-red-400 focus:ring-red-300"
@@ -175,35 +267,45 @@ export default function AddEmployeeModal({ isOpen, onClose, onSave, editingEmplo
                 }}
               >
                 <option value="">Sélectionner un rôle</option>
-                <option value="Consultant Senior">Consultant Senior</option>
-                <option value="Consultant Junior">Consultant Junior</option>
-                <option value="Chef de Projet">Chef de Projet</option>
-                <option value="Architecte">Architecte</option>
-                <option value="Spécialiste Cloud">Spécialiste Cloud</option>
-                <option value="Cybersécurité">Cybersécurité</option>
+                {roles.map(role => (
+                  <option key={role.id} value={role.id}>{role.name}</option>
+                ))}
               </select>
               {errors.role && <p className="text-red-400 text-xs">{errors.role}</p>}
             </div>
 
             <div className="flex flex-col gap-1.5">
               <label className="text-slate-700 text-sm font-semibold">
-                Client assigné
+                Numéro de sécurité sociale
               </label>
               <input
                 type="text"
-                value={form.client}
-                onChange={(e) => handleChange("client", e.target.value)}
-                placeholder="Ex: Axa Assurances, Interne..."
+                value={form.ssn}
+                onChange={(e) => handleChange("ssn", e.target.value)}
+                placeholder="Ex: 1 80 01 75 001 001 01"
                 className="w-full h-12 rounded-lg border border-slate-200 px-4 bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-[#7fd959] transition-all"
               />
             </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-slate-700 text-sm font-semibold">
+              Adresse
+            </label>
+            <input
+              type="text"
+              value={form.address}
+              onChange={(e) => handleChange("address", e.target.value)}
+              placeholder="Ex: 123 Rue de la Paix, Paris"
+              className="w-full h-12 rounded-lg border border-slate-200 px-4 bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-[#7fd959] transition-all"
+            />
           </div>
 
           {/* Row 3 : TJM + Date d'entrée */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
               <label className="text-slate-700 text-sm font-semibold">
-                TJM <span className="text-red-400">*</span>
+                TJM de référence <span className="text-red-400">*</span>
               </label>
               <div className="relative">
                 <input
@@ -246,15 +348,6 @@ export default function AddEmployeeModal({ isOpen, onClose, onSave, editingEmplo
                 <p className="text-red-400 text-xs">{errors.dateEntree}</p>
               )}
             </div>
-          </div>
-
-          {/* Info box */}
-          <div className="bg-[#7fd959]/10 border border-[#7fd959]/25 rounded-lg p-4 flex gap-3">
-            <Info className="w-5 h-5 text-[#7fd959] shrink-0 mt-0.5" />
-            <p className="text-slate-700 text-xs leading-relaxed">
-              Le TJM saisi sera utilisé pour calculer la marge prévisionnelle et la
-              rentabilité du collaborateur sur ses projets futurs.
-            </p>
           </div>
         </form>
 

@@ -15,6 +15,7 @@ export default function AddProjectModal({ isOpen, onClose, onSave, editingProjec
     tjm: "",
     status: "En cours",
     marge: "10", // Default margin 10%
+    remarque: "",
   });
 
   const [errors, setErrors] = useState({});
@@ -29,12 +30,13 @@ export default function AddProjectModal({ isOpen, onClose, onSave, editingProjec
     if (editingProject) {
       setForm({
         title: editingProject.title || "",
-        employeeId: editingProject.employeeId?._id || editingProject.employeeId || "",
+        employeeId: editingProject.employee?.id || editingProject.employeeId || "",
         clientDolibarrId: editingProject.clientDolibarrId || "",
         clientName: editingProject.clientName || "",
         tjm: editingProject.tjm || "",
         status: editingProject.status || "En cours",
         marge: editingProject.marge || "10",
+        remarque: editingProject.remarque || "",
       });
     } else {
       setForm({
@@ -45,6 +47,7 @@ export default function AddProjectModal({ isOpen, onClose, onSave, editingProjec
         tjm: "",
         status: "En cours",
         marge: "10",
+        remarque: "",
       });
     }
   }, [editingProject, isOpen]);
@@ -106,7 +109,6 @@ export default function AddProjectModal({ isOpen, onClose, onSave, editingProjec
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="bg-white w-full max-w-[640px] rounded-xl shadow-2xl overflow-hidden flex flex-col animate-fadeIn">
         {/* Header */}
@@ -158,7 +160,7 @@ export default function AddProjectModal({ isOpen, onClose, onSave, editingProjec
               >
                 <option value="">Sélectionner un salarié</option>
                 {employees.map((emp) => (
-                  <option key={emp._id} value={emp._id}>
+                  <option key={emp.id} value={emp.id}>
                     {emp.name} ({emp.role})
                   </option>
                 ))}
@@ -236,6 +238,16 @@ export default function AddProjectModal({ isOpen, onClose, onSave, editingProjec
             </div>
           </div>
 
+          <div className="flex flex-col gap-1.5">
+            <label className="text-slate-700 text-sm font-semibold">Remarque</label>
+            <textarea
+              value={form.remarque}
+              onChange={(e) => handleChange("remarque", e.target.value)}
+              placeholder="Notes ou commentaires additionnels"
+              rows={3}
+              className="w-full rounded-lg border border-slate-200 p-3 bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-[#7fd959] transition-all resize-y"
+            ></textarea>
+          </div>
 
         </form>
 
