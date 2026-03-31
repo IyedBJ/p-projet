@@ -6,7 +6,10 @@ import withReactContent from 'sweetalert2-react-content';
 
 const MySwal = withReactContent(Swal);
 
+import { useTheme } from '../context/ThemeContext';
+
 const Paramètres = () => {
+  const { theme, toggleTheme } = useTheme();
   // États pour les champs de formulaire
   const [profile, setProfile] = useState({
     nom: 'Jean Dupont',
@@ -21,7 +24,6 @@ const Paramètres = () => {
   });
 
   const [preferences, setPreferences] = useState({
-    theme: 'light',
     notifications: true,
     newsletter: false,
   });
@@ -367,15 +369,15 @@ const Paramètres = () => {
   <form onSubmit={handlePreferencesSubmit} className="space-y-6">
     {/* Thème - avec boutons visuels */}
     <div>
-      <label className="block text-sm font-medium text-gray-700 mb-2">Thème</label>
+      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Thème</label>
       <div className="flex gap-3">
         <button
           type="button"
-          onClick={() => setPreferences({ ...preferences, theme: 'light' })}
+          onClick={() => theme === 'dark' && toggleTheme()}
           className={`flex items-center gap-2 px-4 py-2 rounded-lg border transition ${
-            preferences.theme === 'light'
+            theme === 'light'
               ? 'border-green-500 bg-green-50 text-green-700'
-              : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'
+              : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700'
           }`}
         >
           <Sun size={18} />
@@ -383,11 +385,11 @@ const Paramètres = () => {
         </button>
         <button
           type="button"
-          onClick={() => setPreferences({ ...preferences, theme: 'dark' })}
+          onClick={() => theme === 'light' && toggleTheme()}
           className={`flex items-center gap-2 px-4 py-2 rounded-lg border transition ${
-            preferences.theme === 'dark'
-              ? 'border-green-500 bg-green-50 text-green-700'
-              : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'
+            theme === 'dark'
+              ? 'border-green-500 bg-green-900/30 text-green-400'
+              : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700'
           }`}
         >
           <Moon size={18} />

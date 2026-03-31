@@ -8,15 +8,115 @@
 
   --background-image-login-bg-img: url('/src/assets/login-bg.jpg');
 
+  
+  --bg-main: white;
+  --bg-surface: white;
+  --bg-sidebar: #7ED957; 
+  --text-main: #1f2937;
+  --text-muted: #4b5563;
+  --bg-body: white;
+  --border-color: #e5e7eb;
 }
 
+.dark {
+  --bg-main: #111827;
+  --bg-surface: #1f2937;
+  --bg-sidebar: #7ED957;
+  --text-main: #f9fafb;
+  --text-muted: #9ca3af;
+  --bg-body: #061101;
+  --border-color: #374151;
+}
+
+.dark h1, .dark h2, .dark h3, .dark h4, .dark h5, .dark h6 {
+  color: white !important;
+}
+
+.dark p, .dark span, .dark label, .dark div:not([class*="bg-"]) {
+  color: var(--text-main);
+}
+
+/* Global Tailwind Overrides for Dark Mode */
+.dark .bg-white {
+  background-color: var(--bg-surface) !important;
+}
+
+.dark .text-black, .dark .text-gray-800, .dark .text-gray-900 {
+  color: var(--text-main) !important;
+}
+
+.dark .text-gray-600, .dark .text-gray-700, .dark .text-gray-500 {
+  color: var(--text-muted) !important;
+}
+
+.dark .border-gray-200, .dark .border-gray-100, .dark .border-gray-300 {
+  border-color: var(--border-color) !important;
+}
+
+.dark .shadow-sm, .dark .shadow, .dark .shadow-md, .dark .shadow-lg {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -1px rgba(0, 0, 0, 0.3) !important;
+}
+.dark input, .dark select, .dark textarea {
+  background-color: #374151 !important;
+  color: white !important;
+  border-color: #4b5563 !important;
+}
+
+.dark .bg-gray-50, .dark .bg-gray-100, .dark .bg-slate-50, .dark .bg-slate-100, .dark [class*="bg-slate-50/"], .dark [class*="bg-gray-50/"] {
+  background-color: #1f2937 !important; 
+}
+
+.dark .divide-gray-100, .dark .divide-gray-200, .dark .divide-slate-100, .dark .divide-slate-200 {
+  border-color: var(--border-color) !important;
+}
+
+.dark .hover\:bg-gray-50:hover, .dark .hover\:bg-gray-100:hover, .dark .hover\:bg-slate-50:hover, .dark .hover\:bg-slate-100:hover, 
+.dark .hover\:bg-slate-50\/50:hover, .dark .hover\:bg-gray-50\/50:hover {
+  background-color: #374151 !important; /* dark:bg-gray-700 */
+}
+
+/* Status Badges Overrides */
+.dark .bg-green-100, .dark .bg-emerald-100 { background-color: rgba(34, 197, 94, 0.2) !important; }
+.dark .text-green-700, .dark .text-emerald-700 { color: #4ade80 !important; }
+
+.dark .bg-red-100, .dark .bg-rose-100 { background-color: rgba(239, 68, 68, 0.2) !important; }
+.dark .text-red-700, .dark .text-rose-700 { color: #f87171 !important; }
+
+.dark .bg-blue-100, .dark .bg-sky-100 { background-color: rgba(59, 130, 246, 0.2) !important; }
+.dark .text-blue-700, .dark .text-sky-700 { color: #60a5fa !important; }
+
+.dark .bg-amber-100, .dark .bg-yellow-100 { background-color: rgba(245, 158, 11, 0.2) !important; }
+.dark .text-amber-700, .dark .text-yellow-700 { color: #fbbf24 !important; }
+
+/* Dashboard Cards Backgrounds */
+.dark .bg-blue-50, .dark .bg-emerald-50, .dark .bg-rose-50, .dark .bg-amber-50 {
+  background-color: #374151 !important;
+}
+
+.dark .bg-slate-50, .dark .bg-slate-100, .dark .bg-slate-200 {
+  background-color: #1f2937 !important;
+}
+
+.dark .text-slate-900, .dark .text-slate-800, .dark .text-slate-700, .dark .text-black {
+  color: var(--text-main) !important;
+}
+
+.dark .text-slate-600, .dark .text-slate-500, .dark .text-slate-400 {
+  color: var(--text-muted) !important;
+}
+
+.dark .text-gray-400 {
+  color: #9ca3af !important;
+}
 @layer base {
   html {
     font-family: "Poppins", sans-serif;
   }
-  body{
-    background-color: #7ED957;
+  body {
+    background-color: var(--bg-body);
+    color: var(--text-main);
     overflow-x: hidden;
+    transition: background-color 0.3s, color 0.3s;
   }
 }
 

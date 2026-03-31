@@ -5,6 +5,8 @@ import SaisieGroupe from './SaisieGroupe';
 import SaisieSalarieUnique from './SaisieSalarieUnique';
 import logo from "../assets/logoelzei.png";
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import ThemeToggle from '../components/ThemeToggle';
 import GestionSalarie from './GestionSalarie';
 import Clients from './Clients';
 import GestionProjets from './GestionProjets';
@@ -33,6 +35,7 @@ const Home = () => {
   const location = useLocation(); 
   const navigate = useNavigate();
   const { logout, user } = useAuth();
+  const { theme } = useTheme();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   const navItems = [
@@ -58,7 +61,7 @@ const Home = () => {
     <div className="flex h-screen overflow-hidden">
 
 
-      <aside className={`${isSidebarCollapsed ? '22' : 'w-66'} bg-[#3e3d3d60] text-white flex-shrink-0 flex flex-col transition-all duration-300 overflow-hidden`}>
+      <aside className={`${isSidebarCollapsed ? 'w-22' : 'w-66'} bg-[var(--bg-sidebar)] text-white flex-shrink-0 flex flex-col transition-all duration-300 overflow-hidden`}>
         <div className="flex justify-center items-center mb-8 mt-6">
           <img 
             src={logo} 
@@ -78,10 +81,10 @@ const Home = () => {
                 to={item.path}
                 className={`flex items-center px-2 py-2 rounded-lg transition-colors ${
                   isActive
-                    ? 'bg-[#333] text-white font-medium'
-                    : 'text-gray-300 hover:bg-[#2a2a2a] hover:text-white'
+                    ? 'bg-black/20 text-white font-medium'
+                    : 'text-white/80 hover:bg-black/10 hover:text-white'
                 } ${isSidebarCollapsed ? 'justify-center' : ''} ${
-                  isLast ? 'mt-auto border-t border-black pt-4 mb-2' : ''
+                  isLast ? 'mt-auto border-t border-white/20 pt-4 mb-2' : ''
                 }`}
                 title={isSidebarCollapsed ? item.name : ''}
               >
@@ -95,9 +98,9 @@ const Home = () => {
       </aside>
 
   
-      <main className="flex-1 overflow-y-auto bg-white">
+      <main className="flex-1 overflow-y-auto bg-[var(--bg-main)] transition-colors duration-300">
 
-        <div className="w-full flex items-center justify-between p-4">
+        <div className="w-full flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-800 bg-[var(--bg-main)] sticky top-0 z-10 transition-colors duration-300">
 
           <button
             onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
@@ -107,10 +110,12 @@ const Home = () => {
           </button>
 
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-6">
+            <ThemeToggle collapsed={false} />
+
             <div className="flex flex-col items-end text-sm">
-              <span className="font-bold text-gray-800">{user?.username}</span>
-              <span className="text-gray-500 text-[10px] uppercase font-medium tracking-wider">{user?.role}</span>
+              <span className={`font-bold ${theme === 'dark' ? 'text-white' : 'text-gray-800'}`}>{user?.username}</span>
+              <span className={`text-[10px] uppercase font-medium tracking-wider ${theme === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>{user?.role}</span>
             </div>
             <button
               onClick={handleLogout} 
@@ -146,8 +151,8 @@ const Home = () => {
             <Paramètres />
           ) :
            (
-            <div className="flex flex-col items-center justify-center h-64 text-gray-500">
-              <h2 className="text-2xl font-semibold mb-2">Bienvenue, {user?.username}</h2>
+            <div className={`flex flex-col items-center justify-center h-64 ${theme === 'dark' ? 'text-gray-300' : 'text-gray-500'}`}>
+              <h2 className={`text-2xl font-semibold mb-2 ${theme === 'dark' ? 'text-white' : 'text-gray-800'}`}>Bienvenue, {user?.username}</h2>
               <p>Rôle: {user?.role}</p>
               <p className="mt-4">Sélectionnez une option dans le menu à gauche pour commencer.</p>
             </div>

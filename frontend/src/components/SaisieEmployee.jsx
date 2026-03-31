@@ -564,7 +564,7 @@ export function SaisieEmployee() {
     <div className="p-8">
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-black">Saisie mensuelle des données salarié</h1>
+        <h1 className="text-3xl font-bold text-black dark:text-black">Saisie mensuelle des données salarié</h1>
         <p className="text-gray-600 mt-1">
           Centralisation automatique des données financières mensuelles
         </p>
@@ -595,7 +595,7 @@ export function SaisieEmployee() {
                     setTjm(0);
                   }
                 }}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#7ED957] focus:border-transparent"
+                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-2 focus:ring-[#7ED957] focus:border-transparent"
                 required
               >
                 <option value="">Sélectionner un projet</option>
@@ -637,7 +637,7 @@ export function SaisieEmployee() {
 
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 Facture Dolibarr *
               </label>
               <select
@@ -665,7 +665,7 @@ export function SaisieEmployee() {
         </div>
 
         {/* SECTION 1 - IMPORT AUTOMATIQUE */}
-        <div className="bg-gradient-to-br from-[#7ED957]/5 to-white rounded-xl shadow-lg p-8 border-2 border-[#7ED957]/20 mb-8">
+        <div className="bg-white dark:bg-white-800 rounded-xl shadow-lg p-8 border-2 border-[#7ED957]/20 mb-8 transition-colors">
           <h2 className="text-2xl font-semibold text-black mb-2">
             Import automatique des données
           </h2>
@@ -687,7 +687,7 @@ export function SaisieEmployee() {
               <div className="w-full mt-auto">
                 {dolibarrImported ? (
                   <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-center gap-2 text-green-600 bg-green-50 px-3 py-2 rounded-lg w-full">
+                    <div className="flex items-center justify-center gap-2 text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 px-3 py-2 rounded-lg w-full">
                       <CheckCircle2 size={18} />
                       <span className="font-medium text-xs">Synchronisé</span>
                     </div>
@@ -731,7 +731,7 @@ export function SaisieEmployee() {
               <div className="w-full mt-auto">
                 {payslipImported ? (
                   <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-center gap-2 text-green-600 bg-green-50 px-3 py-2 rounded-lg w-full">
+                    <div className="flex items-center justify-center gap-2 text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 px-3 py-2 rounded-lg w-full">
                       <CheckCircle2 size={18} />
                       <span className="font-medium text-xs">Données extraites</span>
                     </div>
@@ -785,7 +785,7 @@ export function SaisieEmployee() {
               <div className="w-full mt-auto">
                 {expensesImported ? (
                   <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-center gap-2 text-green-600 bg-green-50 px-3 py-2 rounded-lg w-full">
+                    <div className="flex items-center justify-center gap-2 text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 px-3 py-2 rounded-lg w-full">
                       <CheckCircle2 size={18} />
                       <span className="font-medium text-xs">Frais détectés</span>
                     </div>
@@ -839,7 +839,7 @@ export function SaisieEmployee() {
               <div className="w-full mt-auto">
                 {kmsImported ? (
                   <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-center gap-2 text-green-600 bg-green-50 px-3 py-2 rounded-lg w-full">
+                    <div className="flex items-center justify-center gap-2 text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 px-3 py-2 rounded-lg w-full">
                       <CheckCircle2 size={18} />
                       <span className="font-medium text-xs">KMs détectés</span>
                     </div>
@@ -1070,7 +1070,7 @@ export function SaisieEmployee() {
 
           {/* Charges */}
           <div>
-            <h3 className="text-lg font-semibold text-black mb-4 flex items-center gap-2">
+            <h3 className="text-lg font-semibold text-black dark:text-white mb-4 flex items-center gap-2">
               <div className="w-1 h-6 bg-[#7ED957] rounded"></div>
               Charges
             </h3>
@@ -1104,27 +1104,27 @@ export function SaisieEmployee() {
         </div>
 
         {/* SECTION 3 - CALCUL AUTOMATIQUE */}
-        <div className="bg-gradient-to-br from-[#7ED957]/10 to-[#7ED957]/5 rounded-xl shadow-lg p-8 border-2 border-[#7ED957]/30 mb-8">
+        <div className="bg-gradient-to-br from-[#7ED957]/10 to-[#7ED957]/5 dark:from-[#7ED957]/20 dark:to-[#7ED957]/10 rounded-xl shadow-lg p-8 border-2 border-[#7ED957]/30 mb-8 transition-colors">
           <div className="flex items-center gap-3 mb-6">
             {rentabilite >= 0 ? (
-              <TrendingUp className="text-green-600" size={28} />
+              <TrendingUp className="text-green-600 dark:text-green-400" size={28} />
             ) : (
-              <TrendingDown className="text-red-600" size={28} />
+              <TrendingDown className="text-red-600 dark:text-red-400" size={28} />
             )}
-            <h2 className="text-2xl font-semibold text-black">Calcul automatique</h2>
+            <h2 className="text-2xl font-semibold text-black dark:text-white">Calcul automatique</h2>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-              <p className="text-sm text-gray-600 mb-2">Total perçu</p>
-              <p className="text-2xl font-bold text-black">
+            <div className="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">Total perçu</p>
+              <p className="text-2xl font-bold text-black dark:text-white">
                 {formatCurrency(totalPercu)}
               </p>
             </div>
 
-            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-              <p className="text-sm text-gray-600 mb-2">Coût total salarié</p>
-              <p className="text-2xl font-bold text-black">
+            <div className="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">Coût total salarié</p>
+              <p className="text-2xl font-bold text-black dark:text-white">
                 {formatCurrency(coutTotal)}
               </p>
             </div>
@@ -1137,7 +1137,7 @@ export function SaisieEmployee() {
               <p className="text-sm text-gray-600 mb-2">Rentabilité</p>
               <p
                 className={`text-2xl font-bold ${
-                  rentabilite >= 0 ? 'text-green-600' : 'text-red-600'
+                  rentabilite >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
                 }`}
               >
                 {formatCurrency(rentabilite)}
@@ -1166,7 +1166,7 @@ export function SaisieEmployee() {
           <button
             type="button"
             onClick={handleCancel}
-            className="flex items-center gap-2 px-8 py-3 bg-white text-gray-700 font-semibold rounded-lg border border-gray-300 hover:bg-gray-50 transition-colors"
+            className="flex items-center gap-2 px-8 py-3 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-semibold rounded-lg border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
           >
             <X size={20} />
             Annuler
