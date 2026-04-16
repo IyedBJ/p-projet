@@ -21,3 +21,4 @@ router.post("/upload", upload.single("file"), extractFinancialData);
 router.post("/upload-zip", upload.single("file"), extractZipData);
 
 module.exports = router;
+  

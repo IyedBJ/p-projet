@@ -4,3 +4,6 @@ Pillow
 requests
 pdf2image
 openpyxl
+pandas
+scikit-learn
+numpy

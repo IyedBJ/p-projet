@@ -1,9 +1,14 @@
 import { useState, useEffect } from "react";
 import { Toaster, toast } from "react-hot-toast";
-import { Briefcase, Trash2, Edit2, TrendingUp, Clock, CheckCircle2 } from "lucide-react";
-import AddProjectModal from "../components/AddProjectModal";
+import { Briefcase, Trash2, Edit2, TrendingUp, Clock } from "lucide-react";
+import AddProjectModal from "../components/GestionProjets/AddProjectModal";
+import ProjectDetailsModal from "../components/GestionProjets/ProjectDetailsModal";
+import { useTheme } from "../context/ThemeContext";
 import Swal from "sweetalert2";
 import withReactContent from "sweetalert2-react-content";
+import api from "../api/axios";
+import Autocomplete from "../components/Shared/Autocomplete";
+import Pagination from "../components/Shared/Pagination";
 
 const MySwal = withReactContent(Swal);
 
@@ -24,10 +29,16 @@ function StatusBadge({ status }) {
 }
 
 export default function GestionProjets() {
+  const { theme } = useTheme();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState(null);
+  const [selectedProjectForDetails, setSelectedProjectForDetails] = useState(null);
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+  const [employees, setEmployees] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [loadingData, setLoadingData] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Tous les états");
   
@@ -37,46 +48,50 @@ export default function GestionProjets() {
   const fetchProjects = async () => {
     try {
       setLoading(true);
-      const res = await fetch("http://localhost:7000/api/projects");
-      const data = await res.json();
-      setProjects(data);
-    } catch (error) {
+      const res = await api.get("/projects");
+      setProjects(res.data);
+    } catch {
       toast.error("Erreur lors du chargement des projets");
-      console.error(error);
     } finally {
       setLoading(false);
     }
   };
 
+  const fetchModalData = async () => {
+    try {
+      setLoadingData(true);
+      const [empRes, cliRes] = await Promise.all([
+        api.get("/employees"),
+        api.get("/clients"),
+      ]);
+      setEmployees(empRes.data);
+      setClients(cliRes.data);
+    } catch (error) {
+      console.error("Erreur chargement données modale:", error);
+    } finally {
+      setLoadingData(false);
+    }
+  };
+
   useEffect(() => {
     fetchProjects();
+    fetchModalData();
   }, []);
 
   const handleSave = async (form) => {
     try {
-      const url = editingProject 
-        ? `http://localhost:7000/api/projects/${editingProject.id}`
-        : "http://localhost:7000/api/projects";
-      
-      const method = editingProject ? "PUT" : "POST";
-
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      });
-
-      if (res.ok) {
-        toast.success(editingProject ? "Projet modifié" : "Projet créé");
-        fetchProjects();
-        setIsModalOpen(false);
-        setEditingProject(null);
+      if (editingProject) {
+        await api.put(`/projects/${editingProject.id}`, form);
+        toast.success("Projet modifié");
       } else {
-        const errorData = await res.json();
-        toast.error(errorData.message || "Erreur lors de l'enregistrement");
+        await api.post("/projects", form);
+        toast.success("Projet créé");
       }
+      fetchProjects();
+      setIsModalOpen(false);
+      setEditingProject(null);
     } catch (error) {
-      toast.error("Erreur de connexion");
+      toast.error(error.response?.data?.message || "Erreur lors de l'enregistrement");
     }
   };
 
@@ -92,18 +107,24 @@ export default function GestionProjets() {
     }).then(async (result) => {
       if (result.isConfirmed) {
         try {
-          const res = await fetch(`http://localhost:7000/api/projects/${project.id}`, {
-            method: "DELETE",
-          });
-          if (res.ok) {
-            toast.success("Projet supprimé");
-            fetchProjects();
-          }
-        } catch (error) {
-          toast.error("Erreur de connexion");
+          await api.delete(`/projects/${project.id}`);
+          toast.success("Projet supprimé");
+          fetchProjects();
+        } catch {
+          toast.error("Erreur lors de la suppression");
         }
       }
     });
+  };
+
+  const openDetails = (project) => {
+    setSelectedProjectForDetails(project);
+    setIsDetailsModalOpen(true);
+  };
+
+  const closeDetailsModal = () => {
+    setIsDetailsModalOpen(false);
+    setSelectedProjectForDetails(null);
   };
 
   const filtered = projects.filter((p) => {
@@ -126,14 +147,14 @@ export default function GestionProjets() {
     : 0;
 
   return (
-    <div className="text-slate-900 font-sans">
+    <div className={`text-slate-900 font-sans transition-colors min-h-screen p-4 md:p-8 ${theme === 'dark' ? 'bg-gray-900' : 'bg-slate-50'}`}>
       <Toaster position="top-right" />
       
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-black">Gestion des Projets</h1>
-          <p className="text-black font-medium mt-1">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Gestion des Projets</h1>
+          <p className="text-slate-600 dark:text-gray-400 font-medium mt-1">
             Pilotez l'affectation de vos consultants et la rentabilité de vos missions.
           </p>
         </div>
@@ -169,7 +190,7 @@ export default function GestionProjets() {
       </div>
 
       {/* Filters */}
-      <div className="bg-white p-5 rounded-lg border border-slate-200 mb-6 shadow-sm">
+      <div className="bg-white dark:bg-gray-800 p-5 rounded-lg border border-slate-200 dark:border-gray-700 mb-6 shadow-sm">
         <div className="flex flex-col md:flex-row gap-4">
           <div className="relative flex-1">
             <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
@@ -185,28 +206,30 @@ export default function GestionProjets() {
               className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#7ED957] text-sm"
             />
           </div>
-          <div className="w-full md:w-48">
-            <select
+          <div className="flex items-end">
+            <Autocomplete
+              options={[
+                { id: "Tous les états", name: "Tous les états" },
+                { id: "En cours", name: "En cours" },
+                { id: "Terminé", name: "Terminé" },
+                { id: "En pause", name: "En pause" },
+                { id: "Annulé", name: "Annulé" }
+              ]}
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full py-2 px-3 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#7ED957] text-sm"
-            >
-              <option>Tous les états</option>
-              <option>En cours</option>
-              <option>Terminé</option>
-              <option>En pause</option>
-              <option>Annulé</option>
-            </select>
+              onChange={setStatusFilter}
+              className="w-full"
+              placeholder="Statut..."
+            />
           </div>
         </div>
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
+      <div className="bg-white dark:bg-gray-800 rounded-lg border border-slate-200 dark:border-gray-700 overflow-hidden shadow-sm transition-all">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200">
+              <tr className="bg-slate-50 dark:bg-gray-900/50 border-b border-slate-200 dark:border-gray-700">
                 {["Projet", "Salarié Assigné", "Client", "TJM États", "État du projet", ""].map((h, i) => (
                   <th key={i} className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     {h}
@@ -221,7 +244,11 @@ export default function GestionProjets() {
                 <tr><td colSpan="6" className="text-center py-8 text-slate-400 text-sm">Aucun projet trouvé</td></tr>
               ) : (
                 paginated.map((prj) => (
-                  <tr key={prj.id} className="hover:bg-slate-50 transition-colors">
+                  <tr 
+                    key={prj.id} 
+                    className="hover:bg-slate-50 transition-colors cursor-pointer"
+                    onClick={() => openDetails(prj)}
+                  >
                     <td className="px-6 py-4">
                       <div className="font-medium text-sm text-slate-900">{prj.title}</div>
                       <div className="text-xs text-slate-400">{prj.ref}</div>
@@ -246,10 +273,16 @@ export default function GestionProjets() {
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex justify-end gap-2 text-slate-400">
-                        <button onClick={() => { setEditingProject(prj); setIsModalOpen(true); }} className="hover:text-[#7ED957]">
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); setEditingProject(prj); setIsModalOpen(true); }} 
+                          className="hover:text-[#7ED957]"
+                        >
                           <Edit2 className="w-4 h-4" />
                         </button>
-                        <button onClick={() => handleDelete(prj)} className="hover:text-red-500">
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); handleDelete(prj); }} 
+                          className="hover:text-red-500"
+                        >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
@@ -262,27 +295,14 @@ export default function GestionProjets() {
         </div>
 
         {/* Pagination */}
-        <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/50 flex items-center justify-between text-sm">
-          <div className="text-slate-500">
-            Page {currentPage} sur {totalPages || 1}
-          </div>
-          <div className="flex gap-2">
-            <button 
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="px-3 py-1 border border-slate-200 rounded hover:bg-white disabled:opacity-50"
-            >
-              Précédent
-            </button>
-            <button 
-              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages || totalPages === 0}
-              className="px-3 py-1 border border-slate-200 rounded hover:bg-white disabled:opacity-50"
-            >
-              Suivant
-            </button>
-          </div>
-        </div>
+        <Pagination 
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          totalItems={filtered.length}
+          itemsPerPage={ITEMS_PER_PAGE}
+          label="projets"
+        />
       </div>
 
       <AddProjectModal
@@ -290,6 +310,15 @@ export default function GestionProjets() {
         onClose={() => setIsModalOpen(false)}
         onSave={handleSave}
         editingProject={editingProject}
+        employees={employees}
+        clients={clients}
+        loadingData={loadingData}
+      />
+
+      <ProjectDetailsModal
+        isOpen={isDetailsModalOpen}
+        onClose={closeDetailsModal}
+        project={selectedProjectForDetails}
       />
     </div>
   );

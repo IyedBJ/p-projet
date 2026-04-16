@@ -1,9 +1,24 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import api from '../api/axios';
 
 const DataContext = createContext();
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useData = () => {
   return useContext(DataContext);
+};
+
+const sortMonthlyData = (entries = []) => {
+  return [...entries].sort((a, b) => String(b.month || '').localeCompare(String(a.month || '')));
+};
+
+const attachMonthlyDataToEmployees = (employeeList = [], entries = []) => {
+  return employeeList.map((employee) => ({
+    ...employee,
+    monthlyData: sortMonthlyData(
+      entries.filter((entry) => String(entry.employeeId) === String(employee.id))
+    )
+  }));
 };
 
 export const DataProvider = ({ children }) => {
@@ -11,51 +26,103 @@ export const DataProvider = ({ children }) => {
   const [projects, setProjects] = useState([]);
   const [monthlyData, setMonthlyData] = useState([]);
   const [loading, setLoading] = useState(true);
-
-  const fetchEmployees = async () => {
-    try {
-      const res = await fetch("http://localhost:7000/api/employees");
-      const data = await res.json();
-      setEmployees(data);
-    } catch (error) {
-      console.error("Erreur lors du chargement des salariés dans DataContext:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchProjects = async () => {
-    try {
-      const res = await fetch("http://localhost:7000/api/projects");
-      const data = await res.json();
-      setProjects(data);
-    } catch (error) {
-      console.error("Erreur lors du chargement des projets dans DataContext:", error);
-    }
-  };
+  const monthlyDataRef = useRef([]);
 
   useEffect(() => {
-    fetchEmployees();
-    fetchProjects();
+    monthlyDataRef.current = monthlyData;
+  }, [monthlyData]);
+
+  const fetchMonthlyData = useCallback(async () => {
+    try {
+      const res = await api.get('/monthly-data');
+      const entries = Array.isArray(res.data) ? sortMonthlyData(res.data) : [];
+      monthlyDataRef.current = entries;
+      setMonthlyData(entries);
+      setEmployees((prevEmployees) => attachMonthlyDataToEmployees(prevEmployees, entries));
+      return entries;
+    } catch {
+      monthlyDataRef.current = [];
+      setMonthlyData([]);
+      return [];
+    }
   }, []);
 
-  const addMonthlyData = (data) => {
-    setMonthlyData((prevData) => [...prevData, data]);
+  const fetchEmployees = useCallback(async (existingMonthlyData) => {
+    try {
+      const res = await api.get('/employees');
+      const employeeList = Array.isArray(res.data) ? res.data : [];
+      const entriesToUse = Array.isArray(existingMonthlyData) ? existingMonthlyData : monthlyDataRef.current;
+      const mergedEmployees = attachMonthlyDataToEmployees(employeeList, entriesToUse);
+      setEmployees(mergedEmployees);
+      return mergedEmployees;
+    } catch {
+      return [];
+    }
+  }, []);
 
-    setEmployees((prevEmployees) => 
+  const fetchProjects = useCallback(async () => {
+    try {
+      const res = await api.get('/projects');
+      setProjects(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      // Error handled by interceptor
+    }
+  }, []);
+
+  useEffect(() => {
+    const loadInitialData = async () => {
+      setLoading(true);
+      try {
+        const [entries] = await Promise.all([fetchMonthlyData(), fetchProjects()]);
+        await fetchEmployees(entries);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadInitialData();
+  }, [fetchEmployees, fetchMonthlyData, fetchProjects]);
+
+  const upsertLocalMonthlyData = (savedEntry) => {
+    setMonthlyData((prevData) => {
+      const nextData = prevData.filter(
+        (entry) => !(
+          String(entry.employeeId) === String(savedEntry.employeeId) && 
+          entry.month === savedEntry.month &&
+          String(entry.projectId) === String(savedEntry.projectId)
+        )
+      );
+      return sortMonthlyData([...nextData, savedEntry]);
+    });
+
+    setEmployees((prevEmployees) =>
       prevEmployees.map((emp) => {
-        const empId = emp.id;
-        if (empId === data.employeeId) {
-          return {
-            ...emp,
-            monthlyData: [...(emp.monthlyData || []), data]
-          };
+        if (String(emp.id) !== String(savedEntry.employeeId)) {
+          return emp;
         }
-        return emp;
+
+        const existingEntries = Array.isArray(emp.monthlyData) ? emp.monthlyData : [];
+        const nextEntries = existingEntries.filter((entry) => !(entry.month === savedEntry.month && String(entry.projectId) === String(savedEntry.projectId)));
+
+        return {
+          ...emp,
+          monthlyData: sortMonthlyData([...nextEntries, savedEntry])
+        };
       })
     );
-    
-    console.log("Données ajoutées:", data);
+  };
+
+  const addMonthlyData = async (data) => {
+    const payload = {
+      ...data,
+      employeeId: Number(data.employeeId),
+      totalFrais: data.totalFrais ?? ((Number(data.fraisRepas) || 0) + (Number(data.fraisKilometriques) || 0) + (Number(data.autresFrais) || 0)),
+      totalCharges: data.totalCharges ?? ((Number(data.chargesPatronales) || 0) + (Number(data.chargesSalariales) || 0))
+    };
+
+    const res = await api.post('/monthly-data', payload);
+    upsertLocalMonthlyData(res.data);
+    return res.data;
   };
 
   const value = {
@@ -65,7 +132,8 @@ export const DataProvider = ({ children }) => {
     loading,
     addMonthlyData,
     fetchEmployees,
-    fetchProjects
+    fetchProjects,
+    fetchMonthlyData
   };
 
   return (

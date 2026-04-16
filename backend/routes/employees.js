@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { Employee, Role } = require('../models');
+const { Employee, Role, Project, MonthlyData } = require('../models');
 
 router.get('/', async (req, res) => {
   try {
@@ -37,7 +37,12 @@ router.post('/', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   try {
-    const deletedCount = await Employee.destroy({ where: { id: req.params.id } });
+    const { id } = req.params;
+    
+    await Project.destroy({ where: { employeeId: id } });
+    await MonthlyData.destroy({ where: { employeeId: id } });
+
+    const deletedCount = await Employee.destroy({ where: { id } });
     if (deletedCount === 0) return res.status(404).json({ message: 'Salarié non trouvé' });
     res.json({ message: 'Salarié supprimé' });
   } catch (err) {

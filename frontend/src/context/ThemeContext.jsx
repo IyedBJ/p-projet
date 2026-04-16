@@ -4,18 +4,18 @@ import CssBaseline from '@mui/material/CssBaseline';
 
 const ThemeContext = createContext();
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useTheme = () => useContext(ThemeContext);
 
 export const ThemeProvider = ({ children }) => {
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'light');
 
-  // Create MUI theme based on our context theme
   const muiTheme = useMemo(() => 
     createTheme({
       palette: {
         mode: theme,
         primary: {
-          main: '#7ED957', // Brand Green
+          main: '#7ED957', 
         },
         background: {
           default: theme === 'dark' ? '#111827' : '#ffffff',
@@ -50,3 +50,5 @@ export const ThemeProvider = ({ children }) => {
     </ThemeContext.Provider>
   );
 };
+
+// Permet à l’utilisateur de passer du mode clair au mode sombre selon ses préférences, réduisant la fatigue visuelle en environnement peu lumineux.

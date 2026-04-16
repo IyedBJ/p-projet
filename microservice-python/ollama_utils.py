@@ -98,7 +98,8 @@ def extract_employee_fallback(text):
     
     # 3. Extraction Adresse - on cherche TOUTES les lignes qui contiennent "RUE", "AVENUE", "BD", etc.
     # On prend la DERNIÈRE occurrence trouvée (l'adresse salarié est souvent après l'adresse employeur)
-    street_keywords = r"(?:RUE|AVENUE|AVE|BOULEVARD|ALLÉE|ALLEE|IMPASSE|CHEMIN|PLACE|SQUARE|VOIE)"
+    # Utilisation de \b pour éviter de matcher "Rueil" avec "RUE"
+    street_keywords = r"\b(?:RUE|AVENUE|AVE|BOULEVARD|ALLÉE|ALLEE|IMPASSE|CHEMIN|PLACE|SQUARE|VOIE|BD|AV|CHE|ALL)\b"
     all_lines = text.split('\n')
     
     street_line = ""
@@ -112,21 +113,31 @@ def extract_employee_fallback(text):
             street_line_idx = i
     
     if street_line:
-        # Chercher le code postal (5 chiffres) dans les lignes suivantes (ou la même ligne)
+        # Nettoyage des labels parasites courants
+        labels_to_clean = r'^(?:Emploi|Matricule|N[\s\xB0]+SS|Convention|Qualif|Entr\w+|Consultant[^\s]*|Poste|Niveau|Coef|Position|Statut|Service|Affectation|Etabl\w+)\s*[:\.\-]?\s*'
+        street_line = re.sub(labels_to_clean, '', street_line, flags=re.IGNORECASE).strip()
+        
         city_zip = ""
-        # D'abord, vérifier si le code postal est sur la même ligne
-        zip_inline = re.search(r"\b(\d{5}\s+[A-ZÀ-Ÿa-zà-ÿ][A-ZÀ-Ÿa-zà-ÿ\s\-]+)", street_line)
+        # Chercher le code postal (5 chiffres)
+        # On définit un pattern plus strict pour le code postal + ville (ex: 75000 PARIS)
+        zip_city_pattern = r"\b(\d{5}\s+[A-ZÀ-Ÿ]{2,}[A-ZÀ-Ÿa-zà-ÿ\s\-]*)"
+        
+        # 1. Vérifier si le CP est sur la même ligne
+        zip_inline = re.search(zip_city_pattern, street_line)
         if zip_inline:
             city_zip = zip_inline.group(1).strip()
             street_line = street_line[:zip_inline.start()].strip()
         else:
-            # Chercher dans les 3 lignes suivantes
-            for next_line in all_lines[street_line_idx + 1: street_line_idx + 4]:
-                next_line_s = next_line.strip()
-                if re.search(r"^\d{5}\s+\w+", next_line_s):
-                    # Garder uniquement le code postal + nom de ville (max 4 mots)
-                    city_zip = ' '.join(next_line_s.split()[:5])
-                    break
+            # 2. Chercher dans les lignes SUIVANTES d'abord (ordre logique)
+            for offset in [1, 2, 3, -1, -2]:  # Suivantes puis précédentes
+                idx = street_line_idx + offset
+                if 0 <= idx < len(all_lines):
+                    next_line_s = all_lines[idx].strip()
+                    next_line_clean = re.sub(labels_to_clean, '', next_line_s, flags=re.IGNORECASE).strip()
+                    zip_match = re.search(zip_city_pattern, next_line_clean)
+                    if zip_match:
+                        city_zip = zip_match.group(1).strip()
+                        break
         
         if city_zip:
             result["address"] = f"{street_line}, {city_zip}"
@@ -138,23 +149,31 @@ def extract_employee_fallback(text):
 def extract_employee_ollama(text):
     text_snippet = text[:6000] if len(text) > 6000 else text
     
+    # Prompt plus direct et explicite
     prompt = f"""
-      Tu es un extracteur de données OCR spécialisé dans les bulletins de paie français. 
-      Extrais les informations d'identité du salarié et retourne-les au format JSON.
-
-      ### Données à extraire :
-      - **name** : Nom complet du salarié (souvent précédé de Monsieur ou Madame).
-      - **address** : Adresse complète (rue, code postal, ville).
-      - **ssn** : Numéro de sécurité sociale (13 ou 15 chiffres, cherche "N° SS").
-
-      ### Règles :
-      1. Retourne EXCLUSIVEMENT un JSON valide.
-      2. Si une donnée est manquante, mets une chaîne vide "".
-      3. L'adresse doit être sur une seule ligne.
-
-      Texte du PDF:
+      Tu es un expert en extraction de données de bulletins de paie français.
+      Extrais UNIQUEMENT les informations du SALARIÉ.
+      
+      ### TEXTE DU PDF :
       {text_snippet}
+      
+      ### RÈGLES CRITIQUES :
+      1. IDENTIFIE LE SALARIÉ : Ne confonds pas avec l'Employeur (ex: ELZEI CONSULTING).
+      2. NOM DU SALARIÉ : Il se trouve EXCLUSIVEMENT après "Monsieur", "Madame", "Mlle" ou "M.". 
+         - Si tu vois "Monsieur XXXXX", retourne "XXXXX".
+         - N'invente PAS de nom (pas de "Zakaria" si seul "XXXXX" est écrit après Monsieur).
+      3. ADRESSE DU SALARIÉ : Elle est située verticalement sous le nom du salarié. 
+         - Ne prends PAS l'adresse de l'employeur (ex: 5 Pl de la Pyramide).
+         - L'adresse du salarié est souvent près du numéro de Sécurité Sociale.
+      4. ATTENTION AUX COLONNES : Le texte peut être entremêlé (ex: "Emploi : ... 92500 VILLE"). Ignore les labels de gauche.
+      5. Retourne UNIQUEMENT le JSON final.
     """
+    
+    result = {"name": "", "address": "", "ssn": ""}
+    
+    def clean_civility(name):
+        # Supprime Monsieur, Madame, M., Mme, etc. au début du nom
+        return re.sub(r'^(Monsieur|Madame|M\.|Mme|Mlle|MLLE|MR|Mr)\s+', '', name, flags=re.IGNORECASE).strip()
     
     try:
         response = requests.post(
@@ -176,21 +195,44 @@ def extract_employee_ollama(text):
         
         json_match = re.search(r'\{.*\}', response_text, re.DOTALL)
         if json_match:
-            result = json.loads(json_match.group(0))
+            ollama_result = json.loads(json_match.group(0))
         else:
-            result = json.loads(response_text)
+            ollama_result = json.loads(response_text)
             
-        return {
-            "name": result.get("name", ""),
-            "address": result.get("address", ""),
-            "ssn": result.get("ssn", ""),
-            "_source": "ollama_profile"
-        }
+        result["name"] = clean_civility(ollama_result.get("name", "").strip())
+        result["address"] = ollama_result.get("address", "").strip()
+        result["ssn"] = ollama_result.get("ssn", "").strip()
+        result["_source"] = "ollama_profile"
+        
     except Exception as e:
+        result["_error"] = str(e)
+        result["_source"] = "fallback_error"
+
+    # STRATÉGIE DE FUSION : Si Ollama a échoué à trouver certains champs ou s'ils semblent invalides
+    # On considère un SSN comme invalide s'il ne fait pas 13 ou 15 chiffres
+    ssn_val = re.sub(r'\s', '', result.get("ssn", ""))
+    is_ssn_valid = len(ssn_val) in [13, 15] and ssn_val.isdigit()
+    
+    if not result.get("name") or not is_ssn_valid or not result.get("address"):
         fallback = extract_employee_fallback(text)
-        fallback["_source"] = "fallback_regex_profile"
-        fallback["_error"] = str(e)
-        return fallback
+        
+        if not result.get("name") and fallback.get("name"):
+            result["name"] = clean_civility(fallback["name"])
+            result["_source"] += "_plus_regex_name"
+            
+        if not is_ssn_valid and fallback.get("ssn"):
+            result["ssn"] = fallback["ssn"]
+            result["_source"] += "_plus_regex_ssn"
+            
+        if not result.get("address") and fallback.get("address"):
+            result["address"] = fallback["address"]
+            result["_source"] += "_plus_regex_address"
+            
+    else:
+        # Même si Ollama a trouvé le nom, on s'assure qu'il est propre (au cas où le prompt n'a pas suffi)
+        result["name"] = clean_civility(result["name"])
+
+    return result
 
 def extract_ollama(text):
     text_snippet = text[:6000] if len(text) > 6000 else text

@@ -59,9 +59,11 @@ exports.extractZipData = (req, res) => {
     const scriptPath = path.join(__dirname, "../../microservice-python/zip_processor.py");
     const pythonPath = "C:\\Users\\user\\AppData\\Local\\Programs\\Python\\Python311\\python.exe";
     
-    console.log(`[Backend] Launching ZIP extraction: script=${scriptPath}, file=${filePath}, employee=${employeeName}`);
+    const mode = req.body.mode || "";
+    
+    console.log(`[Backend] Launching ZIP extraction: script=${scriptPath}, file=${filePath}, employee=${employeeName}, mode=${mode}`);
 
-    const pythonProcess = spawn(pythonPath, [scriptPath, filePath, employeeName, fileType || "unknown"]);
+    const pythonProcess = spawn(pythonPath, [scriptPath, filePath, employeeName, fileType || "unknown", mode]);
 
     let dataString = "";
     let errorString = "";

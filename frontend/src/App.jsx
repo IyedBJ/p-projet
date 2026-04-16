@@ -3,15 +3,10 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
 import Home from './pages/Home'
-import GestionSalarie from './pages/GestionSalarie'
 import { DataProvider } from './context/DataContext'
 import { AuthProvider } from './context/AuthContext'
-import PrivateRoute from './components/PrivateRoute'
-import Clients from './pages/Clients'
-import GestionProjets from './pages/GestionProjets'
-import Facturation from './pages/Facturation'
-import PrevisionIa from './pages/PrevisionIA'
-import Historique from './pages/Historique'
+import PrivateRoute from './components/Shared/PrivateRoute';
+
 
 const App = () => {
   return (

@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom'; 
-import SaisieEmployee from '../components/SaisieEmployee';
+import { Link, useLocation } from 'react-router-dom'; 
+import SaisieEmployee from '../components/SaisieEmployee/SaisieEmployee';
 import SaisieGroupe from './SaisieGroupe';
 import SaisieSalarieUnique from './SaisieSalarieUnique';
+import Dashboard from './Dashboard';
 import logo from "../assets/logoelzei.png";
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import ThemeToggle from '../components/ThemeToggle';
+import ThemeToggle from '../components/Shared/ThemeToggle';
 import GestionSalarie from './GestionSalarie';
 import Clients from './Clients';
 import GestionProjets from './GestionProjets';
@@ -14,6 +15,7 @@ import Facturation from './Facturation';
 import PrevisionIa from './PrevisionIA';
 import Historique from './Historique';
 import Paramètres from './Paramètres';
+import ChatbotWidget from '../components/Chatbot/ChatbotWidget';
 import { 
   LayoutDashboard, 
   ClipboardList, 
@@ -33,21 +35,20 @@ import {
 
 const Home = () => {
   const location = useLocation(); 
-  const navigate = useNavigate();
   const { logout, user } = useAuth();
   const { theme } = useTheme();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   const navItems = [
     { name: 'Tableau de bord', path: '/home', icon: LayoutDashboard },
-    { name: 'Saisie mensuelle', path: '/saisie', roles: ['admin'], icon: ClipboardList },
-    { name: 'Saisie Salarié', path: '/saisie-salarie', roles: ['admin'], icon: Calculator },
-    { name: 'Saisie groupe', path: '/saisie-groupe', roles: ['admin'], icon: FileArchive },
-    { name: 'Historique Salarié', path: '/historique', roles: ['admin'], icon: History },
     { name: 'Gestion Salariés', path: '/gestion-salaries', roles: ['admin'], icon: Users },
     { name: 'Gestion Projets', path: '/gestion-projets', roles: ['admin'], icon: Briefcase },
     { name: 'Clients', path: '/clients', roles: ['admin'], icon: UserSquare2 },
     { name: 'Facturation', path: '/facturation', roles: ['admin'], icon: Receipt },
+        { name: 'Saisie mensuelle', path: '/saisie', roles: ['admin'], icon: ClipboardList },
+    { name: 'Saisie Salarié', path: '/saisie-salarie', roles: ['admin'], icon: Calculator },
+    { name: 'Saisie groupe', path: '/saisie-groupe', roles: ['admin'], icon: FileArchive },
+    { name: 'Historique Salarié', path: '/historique', roles: ['admin'], icon: History },
     { name: 'Prevision IA', path: '/prevision-ia', roles: ['admin'], icon: TrendingUp },
     { name: 'Paramètres', path: '/parameters', roles: ['admin'], icon: Settings },
   ].filter(item => !item.roles || (user && item.roles.includes(user.role)));
@@ -98,9 +99,8 @@ const Home = () => {
       </aside>
 
   
-      <main className="flex-1 overflow-y-auto bg-[var(--bg-main)] transition-colors duration-300">
-
-        <div className="w-full flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-800 bg-[var(--bg-main)] sticky top-0 z-10 transition-colors duration-300">
+      <main className="flex-1 overflow-y-auto bg-slate-50 dark:bg-gray-900 transition-colors duration-300">
+        <div className="w-full flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 sticky top-0 z-10 transition-colors duration-300">
 
           <button
             onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
@@ -128,7 +128,9 @@ const Home = () => {
 
 
         <div className="p-6">
-          {location.pathname === '/saisie' && user?.role === 'admin' ? (
+          {location.pathname === '/home' ? (
+            <Dashboard />
+          ) : location.pathname === '/saisie' && user?.role === 'admin' ? (
             <SaisieEmployee />
           ) : location.pathname === '/saisie-groupe' && user?.role === 'admin' ? (
             <SaisieGroupe />
@@ -160,7 +162,7 @@ const Home = () => {
         </div>
 
       </main>
-
+      <ChatbotWidget />
     </div>
   );
 };

@@ -9,12 +9,11 @@ import re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
-    from ai_extractor import extract_financial_data, extract_excel_data
+    from ai_extractor import extract_financial_data
     from pdf_utils import extract_text_pdf, is_pdf_scanned, extract_text_ocr
 except ImportError as e:
     print(json.dumps({"error": f"Import error: {str(e)}"}))
     sys.exit(1)
-
 
 FRENCH_MONTHS = {
     'janvier': '01', 'fevrier': '02', 'février': '02', 'mars': '03',
@@ -24,43 +23,32 @@ FRENCH_MONTHS = {
 }
 
 def find_date_in_text(text):
-
-    if not text:
-        return None
+    if not text: return None
+    text_str = str(text).lower()
     
-    text_str = str(text)
-    
-    #"Septembre 2020", "Période : Septembre 2020")
     fr_date_pattern = r'([a-zA-Zéû]+)[^\w\d]*(\d{4})'
-    for match in re.finditer(fr_date_pattern, text_str.lower()):
+    for match in re.finditer(fr_date_pattern, text_str):
         month_str, year = match.groups()
         if month_str in FRENCH_MONTHS and 1990 <= int(year) <= 2100:
             return f"{year}-{FRENCH_MONTHS[month_str]}"
 
-    # YYYY-MM-DD
     iso_match = re.search(r'(\d{4})[-/](\d{2})[-/]\d{2}', text_str)
     if iso_match:
         year, month = iso_match.group(1), iso_match.group(2)
         if 1 <= int(month) <= 12 and 1990 <= int(year) <= 2100:
             return f"{year}-{month}"
     
-    # MM/DD/YYYY or DD/MM/YYYY
     date_pattern = r'(\d{1,2})[/\-_](\d{1,2})[/\-_](\d{4})'
     matches = re.findall(date_pattern, text_str)
     for m in matches:
         m1, m2, year = int(m[0]), int(m[1]), m[2]
         if 1990 <= int(year) <= 2100:
-            if m2 > 12:
-                month = m1
-            else:
-                month = m2 
+            month = m1 if m2 > 12 else m2 
             if 1 <= month <= 12:
                 return f"{year}-{month:02d}"
     return None
 
-
 def find_date_in_excel_cells(file_path, ext):
-
     import datetime
     try:
         if ext == '.xlsx':
@@ -69,14 +57,11 @@ def find_date_in_excel_cells(file_path, ext):
             for sheet in wb.worksheets:
                 for row in sheet.iter_rows(values_only=True):
                     for cell in row:
-                        if cell is None:
-                            continue
                         if isinstance(cell, (datetime.datetime, datetime.date)):
                             return f"{cell.year}-{cell.month:02d}"
                         if isinstance(cell, str):
-                            result = find_date_in_text(cell)
-                            if result:
-                                return result
+                            res = find_date_in_text(cell)
+                            if res: return res
         elif ext == '.xls':
             import xlrd
             wb = xlrd.open_workbook(file_path)
@@ -85,111 +70,77 @@ def find_date_in_excel_cells(file_path, ext):
                     for cx in range(sheet.ncols):
                         cell = sheet.cell(rx, cx)
                         if cell.ctype == 3:
-                            try:
-                                dt = xlrd.xldate_as_datetime(cell.value, wb.datemode)
-                                return f"{dt.year}-{dt.month:02d}"
-                            except:
-                                pass
-                        elif cell.ctype == 1:  # text
-                            result = find_date_in_text(cell.value)
-                            if result:
-                                return result
-    except Exception as e:
-        print(f"[Python] Excel date scan error: {e}", file=sys.stderr)
+                            dt = xlrd.xldate_as_datetime(cell.value, wb.datemode)
+                            return f"{dt.year}-{dt.month:02d}"
+                        elif cell.ctype == 1:
+                            res = find_date_in_text(cell.value)
+                            if res: return res
+    except: pass
     return None
 
-
-
-def process_zip(zip_path, employee_name, file_type):
-
-    results = []
+def process_zip(zip_path, employee_name, file_type, mode=None):
+    from concurrent.futures import ThreadPoolExecutor
     temp_dir = tempfile.mkdtemp()
-
-    print(f"[Python] Extracting ZIP: {zip_path}", file=sys.stderr)
+    print(f"[Python] Processing ZIP: {zip_path}, Mode: {mode}", file=sys.stderr)
     
     try:
         with zipfile.ZipFile(zip_path, 'r') as zf:
-            print(f"[Python] ZIP contains {len(zf.namelist())} files: {zf.namelist()}", file=sys.stderr)
             zf.extractall(temp_dir)
-    except zipfile.BadZipFile as e:
-        print(f"[Python] ERROR - Bad ZIP file: {e}", file=sys.stderr)
-        return []
     except Exception as e:
-        print(f"[Python] ERROR - Cannot open ZIP: {e}", file=sys.stderr)
+        print(f"[Python] ERROR ZIP: {e}", file=sys.stderr)
         return []
 
-    for root, dirs, files in os.walk(temp_dir):
+    all_files_info = []
+    for root, _, files in os.walk(temp_dir):
         for filename in files:
-            file_path = os.path.join(root, filename)
             ext = os.path.splitext(filename)[1].lower()
+            if ext in ['.pdf', '.xlsx', '.xls']:
+                all_files_info.append((os.path.join(root, filename), filename, ext))
 
-            if ext not in ['.pdf', '.xlsx', '.xls']:
-                print(f"[Python] Skipping non-supported file: {filename}", file=sys.stderr)
-                continue
+    def process_file(info):
+        f_path, f_name, f_ext = info
+        try:
+            print(f"[Python] Extracting {f_name}...", file=sys.stderr)
+            data = extract_financial_data(f_path, f_ext, mode=mode)
+            data["filename"] = f_name
+            data["file_type"] = file_type
+            
+            det_date = data.get("date") or find_date_in_text(f_name)
+            if not det_date and f_ext in ['.xlsx', '.xls']:
+                det_date = find_date_in_excel_cells(f_path, f_ext)
+            elif not det_date and f_ext == '.pdf':
+                try:
+                    text = extract_text_pdf(f_path) if not is_pdf_scanned(f_path) else extract_text_ocr(f_path)
+                    det_date = find_date_in_text(text)
+                except: pass
+            data["date_group"] = det_date or "Unknown"
+            return data
+        except Exception as e:
+            return {"filename": f_name, "error": str(e)}
 
-            print(f"[Python] Processing file: {filename} (ext={ext})", file=sys.stderr)
-
-            try:
-                data = extract_financial_data(file_path, ext)
-                if "error" in data:
-                    print(f"[Python] Extraction error for {filename}: {data['error']}", file=sys.stderr)
-                    continue
-
-                data["filename"] = filename
-                data["file_type"] = file_type
-
-                detected_month = data.get("date") or find_date_in_text(filename)
-                
-                if not detected_month and ext in ['.xlsx', '.xls']:
-                    detected_month = find_date_in_excel_cells(file_path, ext)
-                    if detected_month:
-                        print(f"[Python] Date found in Excel cells: {detected_month}", file=sys.stderr)
-                elif not detected_month and ext == '.pdf':
-                    try:
-                        if is_pdf_scanned(file_path):
-                            text = extract_text_ocr(file_path)
-                        else:
-                            text = extract_text_pdf(file_path)
-                        detected_month = find_date_in_text(text)
-                    except:
-                        pass
-
-                data["date_group"] = detected_month or "Unknown"
-                print(f"[Python] SUCCESS {filename}: total={data.get('total', data.get('net_paye'))}, month={data['date_group']}", file=sys.stderr)
-                results.append(data)
-
-            except Exception as e:
-                print(f"[Python] Error extracting data from {filename}: {e}", file=sys.stderr)
-                import traceback
-                traceback.print_exc(file=sys.stderr)
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        results = list(executor.map(process_file, all_files_info))
 
     shutil.rmtree(temp_dir, ignore_errors=True)
-    print(f"[Python] Finished. Found {len(results)} items.", file=sys.stderr)
-    
     return results
-
 
 if __name__ == "__main__":
     try:
         if len(sys.argv) < 3:
-            print(json.dumps({"error": "Usage: zip_processor.py <zip_path> <employee_name> [file_type]"}))
+            print(json.dumps({"error": "Usage: zip_processor.py <zip_path> <name> [type] [mode]"}))
+            sys.exit(1)
+        
+        path = sys.argv[1]
+        name = sys.argv[2]
+        f_type = sys.argv[3] if len(sys.argv) > 3 else "unknown"
+        mode = sys.argv[4] if len(sys.argv) > 4 else None
+
+        if not os.path.exists(path):
+            print(json.dumps({"error": "File not found"}))
             sys.exit(1)
 
-        zip_path = sys.argv[1]
-        employee_name = sys.argv[2]
-        file_type = sys.argv[3] if len(sys.argv) > 3 else "unknown"
-
-        print(f"[Python] Start: employee='{employee_name}', type='{file_type}', file='{zip_path}'", file=sys.stderr)
-
-        if not os.path.exists(zip_path):
-            print(json.dumps({"error": f"File not found: {zip_path}"}))
-            sys.exit(1)
-
-        results = process_zip(zip_path, employee_name, file_type)
-        print(json.dumps(results))
-
+        res = process_zip(path, name, f_type, mode)
+        print(json.dumps(res))
     except Exception as e:
-        import traceback
-        traceback.print_exc(file=sys.stderr)
         print(json.dumps({"error": str(e)}))
         sys.exit(1)

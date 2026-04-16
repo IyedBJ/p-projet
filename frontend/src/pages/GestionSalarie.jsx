@@ -1,10 +1,14 @@
 import { useState, useEffect } from "react";
 import { Toaster, toast } from "react-hot-toast";
 import { UserPlus, Trash2, Edit2 } from "lucide-react";
-import AddEmployeeModal from "../components/AddEmployeeModal";
-import EmployeeDetailsModal from "../components/EmployeeDetailsModal";
+import AddEmployeeModal from "../components/GestionSalarie/AddEmployeeModal";
+import EmployeeDetailsModal from "../components/GestionSalarie/EmployeeDetailsModal";
+import { useTheme } from "../context/ThemeContext";
+import api from "../api/axios";
 import Swal from "sweetalert2";
 import withReactContent from "sweetalert2-react-content";
+import Autocomplete from "../components/Shared/Autocomplete";
+import Pagination from "../components/Shared/Pagination";
 
 const MySwal = withReactContent(Swal);
 
@@ -39,8 +43,8 @@ function StatusBadge({ status }) {
 
 
 export default function GestionSalarie() {
+  const { theme } = useTheme();
   const [employees, setEmployees] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState(null);
   const [isPayslipMode, setIsPayslipMode] = useState(false);
@@ -58,35 +62,33 @@ export default function GestionSalarie() {
 
   const fetchEmployees = async () => {
     try {
-      setLoading(true);
-      const res = await fetch("http://localhost:7000/api/employees");
-      const data = await res.json();
-      setEmployees(data);
-    } catch (error) {
+      const res = await api.get("/employees");
+      setEmployees(res.data);
+    } catch {
       toast.error("Erreur lors du chargement des salariés");
-      console.error(error);
-    } finally {
-      setLoading(false);
     }
   };
-
-  useEffect(() => {
-    fetchEmployees();
-    fetchRoles();
-  }, []);
 
   const fetchRoles = async () => {
     try {
-      const res = await fetch("http://localhost:7000/api/roles");
-      const data = await res.json();
-      setRoles(data);
-    } catch (error) {
-      console.error("Erreur roles:", error);
+      const res = await api.get("/roles");
+      setRoles(res.data);
+    } catch {
+      // Handled
     }
   };
 
   useEffect(() => {
-    setCurrentPage(1);
+    Promise.resolve().then(() => {
+      fetchEmployees();
+      fetchRoles();
+    });
+  }, []);
+
+  useEffect(() => {
+    Promise.resolve().then(() => {
+      setCurrentPage(1);
+    });
   }, [search, roleFilter, statusFilter]);
 
   const handleEdit = (employee) => {
@@ -134,7 +136,7 @@ export default function GestionSalarie() {
       ssn: form.ssn,
       address: form.address,
       tjm: Number(form.tjm),
-      status: editingEmployee ? editingEmployee.status : "Neutre",
+      status: form.status || (editingEmployee ? editingEmployee.status : "Neutre"),
       avatar: editingEmployee ? editingEmployee.avatar : `https://ui-avatars.com/api/?name=${encodeURIComponent(form.nom)}&background=random`,
     };
 
@@ -203,16 +205,16 @@ export default function GestionSalarie() {
     : 0;
 
   return (
-    <div className="text-slate-900 font-sans">
+    <div className={`text-slate-900 font-sans transition-colors min-h-screen p-4 md:p-8 ${theme === 'dark' ? 'bg-gray-900' : 'bg-slate-50'}`}>
       <Toaster position="top-right" />
       
       {/* Header */}
       <div className="flex flex-col items-center text-center mb-8 gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-black">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             Gestion des Salariés
           </h1>
-          <p className="text-black font-medium mt-1">
+          <p className="text-slate-600 dark:text-gray-400 font-medium mt-1">
             Suivez la rentabilité et l'affectation des ressources de vos équipes de conseil.
           </p>
         </div>
@@ -238,7 +240,7 @@ export default function GestionSalarie() {
 
 
       {/* Filters */}
-      <div className="bg-white p-5 rounded-lg border border-slate-200 mb-6 shadow-sm">
+      <div className="bg-white dark:bg-gray-800 p-5 rounded-lg border border-slate-200 dark:border-gray-700 mb-6 shadow-sm">
         <div className="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-5 gap-4">
           <div className="relative lg:col-span-2">
             <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -254,40 +256,42 @@ export default function GestionSalarie() {
               className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#7ED957] text-sm text-slate-900 transition-colors"
             />
           </div>
-          <div>
-            <select
+          <div className="flex items-end">
+            <Autocomplete
+              options={[
+                { id: "Tous les rôles", name: "Tous les rôles" },
+                ...roles.map(role => ({ id: role.name, name: role.name }))
+              ]}
               value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
-              className="w-full py-2 px-3 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#7ED957] text-sm text-slate-900 transition-colors"
-            >
-              <option>Tous les rôles</option>
-              {roles.map(role => (
-                <option key={role.id} value={role.name}>{role.name}</option>
-              ))}
-            </select>
+              onChange={setRoleFilter}
+              className="w-full"
+              placeholder="Rôle..."
+            />
           </div>
-          <div>
-            <select
+          <div className="flex items-end">
+            <Autocomplete
+              options={[
+                { id: "Statut de Rentabilité", name: "Statut de Rentabilité" },
+                { id: "Rentable", name: "Rentable" },
+                { id: "Perte", name: "Perte" },
+                { id: "Neutre", name: "Neutre" }
+              ]}
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full py-2 px-3 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#7ED957] text-sm text-slate-900 transition-colors"
-            >
-              <option>Statut de Rentabilité</option>
-              <option>Rentable</option>
-              <option>Perte</option>
-              <option>Neutre</option>
-            </select>
+              onChange={setStatusFilter}
+              className="w-full"
+              placeholder="Statut..."
+            />
           </div>
           
         </div>
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
+      <div className="bg-white dark:bg-gray-800 rounded-lg border border-slate-200 dark:border-gray-700 overflow-hidden shadow-sm transition-all">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200">
+              <tr className="bg-slate-50 dark:bg-gray-900/50 border-b border-slate-200 dark:border-gray-700">
                 {["Nom du Salarié", "Rôle", "TJM de réf.", "Statut de Rentabilité", ""].map((h, i) => (
                   <th
                     key={i}
@@ -346,32 +350,14 @@ export default function GestionSalarie() {
         </div>
 
         {/* Pagination */}
-        <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/50 flex items-center justify-between">
-          <div className="text-sm text-slate-500">
-            Affichage de <span className="font-medium text-slate-900">{filtered.length > 0 ? startIndex + 1 : 0}</span> à{" "}
-            <span className="font-medium text-slate-900">{Math.min(startIndex + ITEMS_PER_PAGE, filtered.length)}</span> sur{" "}
-            <span className="font-medium text-slate-900">{filtered.length}</span> salariés
-          </div>
-          <div className="flex gap-2 text-sm">
-            <span className="flex items-center px-3 text-slate-500">
-              Page {currentPage} sur {totalPages || 1}
-            </span>
-            <button 
-              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-              disabled={currentPage === 1}
-              className="px-3 py-1.5 border border-slate-200 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Précédent
-            </button>
-            <button 
-              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-              disabled={currentPage === totalPages || totalPages === 0}
-              className="px-3 py-1.5 border border-slate-200 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Suivant
-            </button>
-          </div>
-        </div>
+        <Pagination 
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          totalItems={filtered.length}
+          itemsPerPage={ITEMS_PER_PAGE}
+          label="salariés"
+        />
       </div>
 
       {/* Stats */}

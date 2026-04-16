@@ -1,127 +1,29 @@
 const express = require('express');
 const router = express.Router();
-
 const dolibarrApi = require('../config/axiosConfig');
-
-const ensureArray = (data) => {
-  if (Array.isArray(data)) return data;
-  if (data && typeof data === 'object') return Object.values(data);
-  return [];
-};
-
-const cache = {
-  data: null,
-  timestamp: 0,
-  ttl: 2 * 60 * 1000
-};
+const { Client } = require('../models');
 
 router.get('/', async (req, res) => {
   try {
-    const now = Date.now();
-    if (cache.data && (now - cache.timestamp) < cache.ttl) {
-      console.log("[Cache] Returning cached clients");
-      return res.json(cache.data);
-    }
-
-
-    const [clientsResponse, invoicesResponse] = await Promise.all([
-      dolibarrApi.get('/thirdparties', {
-        params: {
-          limit: 10000,
-          sortfield: 't.nom',
-          sortorder: 'ASC'
-        }
-      }),
-      dolibarrApi.get('/invoices', {
-        params: {
-          limit: 10000
-        }
-      })
-    ]);
-
-    const dolibarrClients = ensureArray(clientsResponse.data);
-    const dolibarrInvoices = ensureArray(invoicesResponse.data);
-
-    const invoiceStats = {};
-    dolibarrInvoices.forEach(inv => {
-      if (inv.statut === "0") return; // Ignorer les brouillons
-      
-      const sid = inv.socid;
-      if (!invoiceStats[sid]) {
-        invoiceStats[sid] = {
-          total_ht: 0,
-          total_ttc: 0,
-          resteapayer: 0,
-          count: 0,
-          last_invoice_ref: inv.ref,
-          last_invoice_date: inv.date
-        };
-      }
-      invoiceStats[sid].total_ht += parseFloat(inv.total_ht || 0);
-      invoiceStats[sid].total_ttc += parseFloat(inv.total_ttc || 0);
-      const outstanding = inv.remaintopay !== undefined ? inv.remaintopay : (inv.resteapayer || 0);
-      invoiceStats[sid].resteapayer += parseFloat(outstanding || 0);
-      invoiceStats[sid].count += 1;
+    const clients = await Client.findAll({
+      order: [['name', 'ASC']]
+    });
+    
+    const mappedClients = clients.map(c => {
+      const plain = c.get({ plain: true });
+      return {
+        ...plain,
+        id: plain.dolibarrId, 
+        avatar: plain.logo ? `http://localhost:7000/api/clients/logo/${plain.dolibarrId}/${plain.logo}` : null
+      };
     });
 
-    const normalizeDate = (d) => {
-      if (!d) return 0;
-      if (typeof d === 'number') return d;
-      const parsed = new Date(d);
-      return !isNaN(parsed.getTime()) ? Math.floor(parsed.getTime() / 1000) : 0;
-    };
-
-    const mappedClients = dolibarrClients
-      .filter(c => c.client === "1" || c.client === 1 || c.client === "3" || c.client === 3)
-      .map(c => {
-        const stats = invoiceStats[c.id] || { total_ht: 0, total_ttc: 0, resteapayer: 0, count: 0 };
-        const logoUrl = c.logo ? `http://localhost:7000/api/clients/logo/${c.id}/${c.logo}` : null;
-
-        return {
-          id: c.id,
-          name: c.name,
-          email: c.email || null,
-          phone: c.phone || null,
-          address: c.address || null,
-          zip: c.zip || null,
-          town: c.town || null,
-          country_code: c.country_code || null,
-          url: c.url || null,
-          code_client: c.code_client || null,
-          tva_intra: c.tva_intra || null,
-          forme_juridique: c.forme_juridique || null,
-          capital: c.capital ? parseFloat(c.capital) : null,
-          effectif: c.effectif || null,
-          date_creation: c.date_creation || null,
-          avatar: logoUrl,
-          siren: c.idprof1 || null,
-          siret: c.idprof2 || null,
-          ape: c.idprof3 || null,
-          note_public: c.note_public || null,
-         
-          total_ca_ht: stats.total_ht,
-          total_ca_ttc: stats.total_ttc,
-          outstanding_amount: stats.resteapayer,
-          invoice_count: stats.count,
-          last_invoice_ref: stats.last_invoice_ref || null,
-          last_invoice_date: normalizeDate(stats.last_invoice_date) || null
-        };
-      });
-
-    cache.data = mappedClients;
-    cache.timestamp = Date.now();
     res.json(mappedClients);
-
-    
   } catch (err) {
-    const status = err.response?.status || 500;
-    const errorMessage = err.response?.data?.message || err.message;
-    console.error(`Dolibarr API Error (${status}):`, errorMessage);
-    
-    res.status(status).json({ 
-      message: "Erreur lors de la récupération des clients Dolibarr",
-      error: errorMessage,
-      isDolibarrError: true
+    console.error(`Database Error Clients:`, err.message);
+    res.status(500).json({ 
+      message: "Erreur lors de la récupération des clients depuis la base locale",
+      error: err.message
     });
   }
 });

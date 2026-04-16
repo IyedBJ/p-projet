@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 const AuthContext = createContext();
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   return useContext(AuthContext);
 };
@@ -63,3 +64,12 @@ export const AuthProvider = ({ children }) => {
     </AuthContext.Provider>
   );
 };
+
+
+//c’est le cerveau de la sécurité de l’application : il dit qui est connecté, qui peut voir quoi, et il conserve cette information pendant toute la session.
+// Vérifie au démarrage si un token et des informations utilisateur sont présents dans localStorage et restaure la session.
+// Fournit une fonction login qui appelle l’API, stocke le token et l’utilisateur, et met à jour l’état.
+
+// Fournit une fonction logout qui efface les données locales, réinitialise l’état et redirige vers l’accueil.
+
+// Empêche le rendu des enfants tant que la vérification initiale n’est pas terminée (loading).

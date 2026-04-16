@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import logo from "../assets/logo-elzei.jpg";
-import TextType from '../components/TextType';
+import TextType from '../components/Shared/TextType';
 import toast, { Toaster } from 'react-hot-toast';
-import Slideshow from '../components/Slideshow';
+import Slideshow from '../components/Login/Slideshow';
 import loginBg from '../assets/login-bg.jpg';
 
 const Login = () => {

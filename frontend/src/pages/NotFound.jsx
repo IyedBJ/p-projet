@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import FuzzyText from '../components/FuzzyText';
+import FuzzyText from '../components/Shared/FuzzyText';
 
 const NotFound = () => {
   return (

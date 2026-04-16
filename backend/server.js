@@ -11,6 +11,10 @@ const clientRoutes = require("./routes/clients");
 const projectRoutes = require("./routes/projects");
 const invoiceRoutes = require("./routes/invoices");
 const rolesRoutes = require("./routes/roles");
+const monthlyDataRoutes = require("./routes/monthlyData");
+const forecastRoutes = require("./routes/forecast");
+const syncRoutes = require("./routes/sync");
+const chatbotRoutes = require("./routes/chatbot");
 const { protect } = require('./middleware/authMiddleware');
 
 
@@ -20,7 +24,7 @@ if (!fs.existsSync("uploads/")) {
 const syncDB = async () => {
     try {
         await connectDB();
-        await sequelize.sync({ alter: true });
+        await sequelize.sync();
         console.log("Les tables ont été synchronisées.");
     } catch (err) {
         console.error("Erreur lors de la synchronisation SQL:", err);
@@ -40,6 +44,10 @@ app.use("/api/clients", clientRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/invoices", invoiceRoutes);
 app.use("/api/roles", rolesRoutes);
+app.use("/api/monthly-data", monthlyDataRoutes);
+app.use("/api/forecast", forecastRoutes);
+app.use("/api/sync", syncRoutes);
+app.use("/api/chatbot", chatbotRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Serveur lancé sur le port ${PORT}`));
